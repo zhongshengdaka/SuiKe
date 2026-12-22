@@ -1,0 +1,85 @@
+package cn.study.player;
+
+import android.content.*;
+import android.database.Cursor;
+import android.database.sqlite.*;
+import java.util.*;
+import static cn.study.player.Library.*;
+
+final class Store extends SQLiteOpenHelper {
+    private static Store instance;
+    static synchronized Store get(Context c){
+        if(instance==null) instance=new Store(c.getApplicationContext());
+        return instance;
+    }
+    private Store(Context c){super(c,"lessons.db",null,1);setWriteAheadLoggingEnabled(true);}
+    public void onCreate(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE roots(root TEXT PRIMARY KEY,title TEXT)");
+        db.execSQL("CREATE TABLE files(root TEXT,uri TEXT,name TEXT,path TEXT,folder INTEGER,seq INTEGER,PRIMARY KEY(root,seq))");
+        db.execSQL("CREATE TABLE watch(root TEXT,uri TEXT,path TEXT,pos INTEGER,total INTEGER,latest INTEGER,spent INTEGER,done INTEGER,PRIMARY KEY(root,uri))");
+    }
+    public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){throw new IllegalStateException();}
+    Map<String,String> roots(){
+        Map<String,String> result=new LinkedHashMap<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT root,title FROM roots ORDER BY title",null)){
+            while(c.moveToNext())result.put(c.getString(0),c.getString(1));
+        }
+        return result;
+    }
+    void replace(String root,String title,List<Node> nodes){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.execSQL("INSERT OR REPLACE INTO roots VALUES(?,?)",new Object[]{root,title});
+            db.delete("files","root=?",new String[]{root});
+            int i=0;
+            for(Node n:nodes){
+                db.execSQL("INSERT INTO files VALUES(?,?,?,?,?,?)",
+                        new Object[]{root,n.id,n.name,n.path,n.folder?1:0,i++});
+                if(!n.folder)db.execSQL("UPDATE watch SET path=? WHERE root=? AND uri=? AND path<>?",
+                        new Object[]{n.path,root,n.id,n.path});
+            }
+            db.setTransactionSuccessful();
+        } finally {db.endTransaction();}
+    }
+    List<Node> tree(String root){
+        List<Node> result=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,path,folder FROM files WHERE root=? ORDER BY seq",new String[]{root})){
+            while(c.moveToNext()){
+                Node n=new Node(c.getString(0),c.getString(1),c.getInt(3)!=0);
+                n.path=c.getString(2); result.add(n);
+            }
+        }
+        return result;
+    }
+    Map<String,Watch> history(String root){
+        Map<String,Watch> result=new HashMap<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,pos,total,latest,spent,done FROM watch WHERE root=?",new String[]{root})){
+            while(c.moveToNext()){
+                Watch w=new Watch();
+                w.position=c.getLong(1);w.duration=c.getLong(2);w.last=c.getLong(3);
+                w.spent=c.getLong(4);w.done=c.getInt(5)!=0;
+                result.put(c.getString(0),w);
+            }
+        }
+        return result;
+    }
+    void save(String root,Node n,Watch w){
+        getWritableDatabase().execSQL("INSERT OR REPLACE INTO watch VALUES(?,?,?,?,?,?,?,?)",
+                new Object[]{root,n.id,n.path,w.position,w.duration,w.last,w.spent,w.done?1:0});
+    }
+    void reset(String root,String path){
+        if(path.isEmpty())getWritableDatabase().delete("watch","root=?",new String[]{root});
+        else getWritableDatabase().delete("watch","root=? AND substr(path,1,length(?))=?",new String[]{root,path+"/",path+"/"});
+    }
+    void forget(String root){
+        // Removing an index leaves its history intact if the user later adds the same tree.
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            db.delete("roots","root=?",new String[]{root});
+            db.delete("files","root=?",new String[]{root});
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
+}

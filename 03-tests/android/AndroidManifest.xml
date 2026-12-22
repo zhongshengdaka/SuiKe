@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.study.player.tests">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <application android:label="随课数据库测试"/>
+    <instrumentation android:name="cn.study.player.StoreTest" android:targetPackage="cn.study.player"/>
+</manifest>
