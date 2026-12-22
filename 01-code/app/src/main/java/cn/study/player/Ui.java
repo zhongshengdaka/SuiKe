@@ -11,7 +11,7 @@ import java.util.*;
 
 final class Ui {
     static final int WHITE=Color.WHITE;
-    static final String[] THEMES={"晴空蓝","樱花粉","新芽绿","莓果红"};
+    static final String[] THEMES={"晴空蓝","樱花粉","新芽绿","草莓红"};
     static final int[] SWATCH={0xff248cde,0xffef578d,0xff1cac53,0xffe83e46};
     static int BG,INK,MUTED,ACCENT,TINT,CARD,SOFT,DANGER,PRIMARY,BRIGHT,DEEP,theme;
     static boolean night;
@@ -33,6 +33,15 @@ final class Ui {
         ACCENT=night?BRIGHT:PRIMARY;
         TINT=night?DEEP:new int[]{0xffe6f4ff,0xffffeaf2,0xffe5f8e9,0xffffeded}[theme];
         DANGER=night?0xffff9898:0xffb0293a;
+    }
+    static android.graphics.drawable.Drawable themeDot(Context c,int index,boolean selected){
+        GradientDrawable dot=new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);dot.setColor(SWATCH[index]);
+        android.graphics.drawable.Drawable mark=dot;
+        if(selected)mark=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                dot,glyph(c,R.drawable.ic_tick,WHITE,22)});
+        mark.setBounds(0,0,dp(c,22),dp(c,22));
+        return mark;
     }
     static android.graphics.drawable.Drawable glyph(Context c,int res,int tint,int size){
         android.graphics.drawable.Drawable d=c.getDrawable(res).mutate();

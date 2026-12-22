@@ -1,10 +1,14 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$Serial=$env:ANDROID_SERIAL,
-    [string]$Apk="$PSScriptRoot/../04-release/SuiKe.apk",
+    [string]$Apk,
     [string]$Adb=$env:ADB
 )
 $ErrorActionPreference='Stop'
+if(!$Apk){
+    . "$PSScriptRoot/toolchain.ps1"
+    $Apk="$PSScriptRoot/../04-release/$(Get-KouDaiApkName)"
+}
 $apkPath=(Resolve-Path -LiteralPath $Apk).Path
 if (!$Adb) {
     $local="$PSScriptRoot/../.tooling/platform-tools/adb.exe"

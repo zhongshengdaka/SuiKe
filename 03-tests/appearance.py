@@ -7,6 +7,7 @@ def inspect():
     nodes = list(ui().iter("node"))
     desc = {n.get("content-desc"): n for n in nodes}
     titles = [n.get("text") for n in nodes]
+    assert {"晴空蓝", "樱花粉", "新芽绿", "草莓红"}.isdisjoint(titles), titles
     assert "课程目录" in titles and "按序播放" in titles, titles
     for name in ("播放", "下一集", "定时关闭", "全屏"):
         assert name in desc and not desc[name].get("text"), name
@@ -34,11 +35,31 @@ def verify():
     click("上一集")
     shell("cmd media_session dispatch pause")
     print("PASS icon playback, speed, timer, next and previous")
-    click("樱花粉")
-    click("新芽绿")
-    click("莓果红")
-    click("晴空蓝")
+    previous = None
+    for choice in ("樱花粉", "新芽绿", "草莓红", "晴空蓝"):
+        click("更多")
+        click("播放设置")
+        click("主题与外观")
+        nodes = list(ui().iter("node"))
+        if previous:
+            assert any(n.get("text")==previous and n.get("selected")=="true" for n in nodes)
+        assert all("切换栏" not in n.get("text") for n in nodes)
+        click(choice)
+        previous = choice
+        inspect()
+    print("PASS theme selection in settings only, playback remains paused")
+    shell("input keyevent BACK")
+    time.sleep(.6)
+    for mode in ("浅色", "深色"):
+        assert "我的课程" in labels()
+        click("设置")
+        click("主题与外观")
+        assert any(n.get("text")=="晴空蓝" and n.get("selected")=="true" for n in ui().iter("node"))
+        click(mode)
+        time.sleep(.7)
+    click("返回播放列表")
     inspect()
+    print("PASS appearance modes preserve library and current lesson")
     click("倍速")
     click("1.5×")
 

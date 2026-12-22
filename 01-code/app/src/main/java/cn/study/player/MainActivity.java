@@ -31,7 +31,6 @@ public final class MainActivity extends Activity {
     private ListView list;
     private FrameLayout playlist;
     private TextView summary,resume,filterButton,bannerTitle,bannerStatus;
-    private ThemeStrip strip;
     private View courseBar;
     private TextView coursePercent,courseTitle,searchIcon;
     private EditText searchBox;
@@ -48,8 +47,10 @@ public final class MainActivity extends Activity {
             service=((Playback.Link)binder).service();
             service.changed=MainActivity.this::onPlayback;
             if(panel.video.getHolder().getSurface().isValid())service.attach(panel.video.getHolder());
-            if(service.current()!=null)open(service.root,true);
-            else if(initial && prefs.getBoolean("resume",true))restore();
+            if(initial){
+                if(service.current()!=null)open(service.root,true);
+                else if(prefs.getBoolean("resume",true))restore();
+            }
             initial=false;
             onPlayback();
         }
@@ -86,7 +87,6 @@ public final class MainActivity extends Activity {
             return i;
         });
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
-        strip=new ThemeStrip(this);page.addView(strip,new LinearLayout.LayoutParams(-1,-2));
         top=box(this,false);pad(top,6,3);page.addView(top,new LinearLayout.LayoutParams(-1,dp(this,54)));
         setupBanner();
         panel=new PlayerPanel(this);panel.setVisibility(View.GONE);page.addView(panel,new LinearLayout.LayoutParams(-1,0));
@@ -171,7 +171,7 @@ public final class MainActivity extends Activity {
             open(service.root,false);locate();
         });
         LinearLayout info=box(this,true);
-        bannerStatus=label(this,"",12,0xffb9e2ff,true);single(bannerStatus);
+        bannerStatus=label(this,"",12,BRIGHT,true);single(bannerStatus);
         bannerTitle=label(this,"",15,WHITE,true);single(bannerTitle);
         info.addView(bannerStatus);info.addView(space(3));info.addView(bannerTitle);
         weight(banner,info);
@@ -194,7 +194,7 @@ public final class MainActivity extends Activity {
     private void library(){
         handler.removeCallbacks(match);searching=false;root="";top.removeAllViews();tab.setVisibility(View.GONE);
         playlist.setVisibility(View.GONE);homeScroll.setVisibility(View.VISIBLE);
-        strip.setVisibility(View.GONE);top.setBackgroundColor(BG);
+        top.setBackgroundColor(BG);
         title("我的课程");top.addView(button(this,"设置",this::settings));
         top.addView(button(this,"＋ 添加目录",this::pick));
         roots=db.roots();showCards();onPlayback();
@@ -203,13 +203,13 @@ public final class MainActivity extends Activity {
         home.removeAllViews();
         if(roots.isEmpty()){
             LinearLayout hero=box(this,true);shape(hero,DEEP,24);pad(hero,24,30);
-            hero.addView(label(this,getString(R.string.app_name)+"   /   离线学习",14,0xffb9e2ff,true));
+            hero.addView(label(this,getString(R.string.app_name)+"   /   离线学习",14,BRIGHT,true));
             TextView lead=label(this,"从一个目录开始学习",23,WHITE,true);pad(lead,0,20);hero.addView(lead);
-            TextView explain=label(this,"保留原来的文件夹结构，按文件名连续播放。每个视频都能接着上次的位置看。",15,0xffd7eaff,false);
+            TextView explain=label(this,"保留原来的文件夹结构，按文件名连续播放。每个视频都能接着上次的位置看。",15,0xffeeeeee,false);
             explain.setLineSpacing(dp(this,4),1);hero.addView(explain);
             hero.addView(space(26));
             TextView choose=button(this,busy.isEmpty()?"选择课程目录":"正在扫描…",this::pick);
-            shape(choose,0xffb4deff,13);choose.setTextColor(DEEP);hero.addView(choose,new LinearLayout.LayoutParams(-1,dp(this,50)));
+            shape(choose,BRIGHT,13);choose.setTextColor(DEEP);hero.addView(choose,new LinearLayout.LayoutParams(-1,dp(this,50)));
             home.addView(hero);
             TextView hint=label(this,"只读取你选中的目录和向下 5 层子目录。视频和学习记录都留在本机。",14,MUTED,false);
             pad(hint,7,18);home.addView(hint);credit();return;
@@ -276,6 +276,8 @@ public final class MainActivity extends Activity {
     }
     private void settings(){
         Sheet s=new Sheet(this,"设置");
+        TextView appearanceRow=s.row("主题与外观",this::appearance);
+        appearanceRow.setCompoundDrawables(null,null,themeDot(this,theme,false),null);
         s.note("播放与手势");
         option(s,"自动连播下一集","auto");
         option(s,"后台与锁屏播放","background");
@@ -283,7 +285,6 @@ public final class MainActivity extends Activity {
         option(s,"全屏亮度与音量手势","gestures");
         s.row("默认倍速    "+rate(prefs.getFloat("speed",1)),()->defaultSpeed(false));
         s.row("长按倍速    "+rate(prefs.getFloat("holdSpeed",2)),()->defaultSpeed(true));
-        s.row("外观    "+THEMES[theme]+" · "+prefs.getString("appearance","深色"),this::appearance);
         s.row("隐私与数据",this::privacy);
         s.row("版本更新",updates::settings);
         s.row("关于口袋播放器    "+version(),this::about);
@@ -291,7 +292,7 @@ public final class MainActivity extends Activity {
         s.show();
     }
     private void appearance(){
-        Sheet s=new Sheet(this,"外观");
+        Sheet s=new Sheet(this,"主题与外观");
         String[] modes={"深色","浅色","跟随系统"};
         s.note("明暗模式");
         s.grid(modes,3,Arrays.asList(modes).indexOf(prefs.getString("appearance","深色")),i->{
@@ -299,20 +300,13 @@ public final class MainActivity extends Activity {
             recreate();
         });
         s.note("主题色");
-        s.grid(THEMES,2,theme,this::selectTheme);
-        CheckBox show=s.check("播放页显示主题切换栏",prefs.getBoolean("showThemes",true));
-        show.setOnCheckedChangeListener((v,checked)->{
-            prefs.edit().putBoolean("showThemes",checked).apply();showStrip();
-        });
+        s.themeGrid(this::selectTheme);
         s.show();
     }
-    private void showStrip(){
-        strip.setVisibility(!root.isEmpty() && !full && !searching && prefs.getBoolean("showThemes",true)
-                ?View.VISIBLE:View.GONE);
-    }
-    void selectTheme(int value){
+    private void selectTheme(int value){
         prefs.edit().putInt("theme",value).apply();
-        palette(this);strip.refresh();panel.recolor();
+        palette(this);panel.recolor();
+        shape(banner,DEEP,15);bannerStatus.setTextColor(BRIGHT);
         if(root.isEmpty())library();
         else{tintCourse();stats();rows.notifyDataSetChanged();}
     }
@@ -554,7 +548,6 @@ public final class MainActivity extends Activity {
     }
     private boolean filtered(){return !query.isEmpty() || !filter.isEmpty();}
     private void displaySearch(){
-        showStrip();
         courseTitle.setVisibility(searching?View.GONE:View.VISIBLE);
         searchBox.setVisibility(searching?View.VISIBLE:View.GONE);
         searchIcon.setContentDescription(searching?"清除搜索":"搜索");
@@ -804,7 +797,7 @@ public final class MainActivity extends Activity {
     }
     void full(boolean on){
         if(!on)panel.restoreBrightness();
-        full=on;showStrip();
+        full=on;
         int visibility=on?View.GONE:View.VISIBLE;
         top.setVisibility(visibility);
         tab.setVisibility(root.isEmpty()?View.GONE:visibility);

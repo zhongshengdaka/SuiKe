@@ -11,8 +11,8 @@ import java.util.Arrays;
 
 /** Exposes only a read-only, validated APK under a temporary URI grant. */
 public final class UpdateFile extends ContentProvider {
-    static final Uri URI=Uri.parse("content://cn.study.player.update/SuiKe.apk");
-    static File file(Context c){return new File(c.getCacheDir(),"SuiKe.apk");}
+    static final Uri URI=Uri.parse("content://cn.study.player.update/update.apk");
+    static File file(Context c){return new File(c.getCacheDir(),"update.apk");}
     static boolean valid(Context c,File file,int code,String version){
         PackageManager pm=c.getPackageManager();
         try{
@@ -36,7 +36,8 @@ public final class UpdateFile extends ContentProvider {
         MatrixCursor result=new MatrixCursor(cols);
         MatrixCursor.RowBuilder row=result.newRow();
         for(String col:cols){
-            if(OpenableColumns.DISPLAY_NAME.equals(col))row.add("SuiKe.apk");
+            if(OpenableColumns.DISPLAY_NAME.equals(col))
+                row.add(getContext().getSharedPreferences("options",0).getString("downloadName","update.apk"));
             else if(OpenableColumns.SIZE.equals(col))row.add(file(getContext()).length());
             else row.add(null);
         }

@@ -1,4 +1,11 @@
 # Shared by the build and test scripts. Do not modify the machine's JAVA_HOME.
+function Get-KouDaiApkName {
+    $manifest=[xml](Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot/../01-code/app/src/main/AndroidManifest.xml")
+    $version=$manifest.manifest.GetAttribute('versionName','http://schemas.android.com/apk/res/android')
+    if($version -notmatch '^([0-9]+\.[0-9]+)\.[0-9]+$'){throw 'Invalid versionName'}
+    return "KouDai$($Matches[1]).apk"
+}
+
 function Resolve-SuiKeJdk([string]$Jdk) {
     $override = Join-Path $PSScriptRoot '../.tooling/jdk-path.txt'
     if (!$Jdk -and (Test-Path -LiteralPath $override)) {

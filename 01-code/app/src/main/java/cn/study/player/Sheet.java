@@ -89,6 +89,28 @@ final class Sheet extends Dialog {
         primary(title,danger,()->{dismiss();task.run();});
     }
     interface Pick {void select(int i);}
+    void themeGrid(Pick action){
+        LinearLayout line=null;
+        int gap=dp(activity,4);
+        for(int i=0;i<THEMES.length;i++){
+            if(i%2==0){
+                line=box(activity,false);
+                content.addView(line);
+            }
+            final int index=i;
+            boolean selected=i==theme;
+            TextView v=button(activity,THEMES[i],()->{dismiss();action.select(index);});
+            v.setTextColor(INK);v.setSelected(selected);
+            v.setMinHeight(dp(activity,58));v.setGravity(Gravity.CENTER_VERTICAL);
+            v.setCompoundDrawablePadding(dp(activity,10));
+            v.setCompoundDrawables(themeDot(activity,i,selected),null,null,null);
+            shape(v,selected?TINT:SOFT,16);
+            if(selected)((android.graphics.drawable.GradientDrawable)v.getBackground()).setStroke(dp(activity,1),ACCENT);
+            pad(v,14,8);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+            p.setMargins(gap,gap,gap,gap);line.addView(v,p);
+        }
+    }
     void grid(String[] names,int columns,int selected,Pick action){
         for(int i=0;i<names.length;i+=columns){
             LinearLayout line=box(activity,false);

@@ -39,6 +39,7 @@ final class Updates {
         s.note("开启后，打开应用时每天最多自动检查一次。仅连接 GitHub 获取版本信息，下载与安装均需你确认。");
         s.row("更新日志",()->{
             Sheet log=new Sheet(owner,"更新日志");
+            log.note("1.5.1   四款配色统一移到设置中的「主题与外观」，播放页腾出更多空间显示课程。");
             log.note("1.5.0   图标控制条，四款主题配色，精简课程目录与播放状态。");
             log.note("1.4.0   可选更新提醒，下载校验与系统安装。");
             log.note("1.3.0   整课进度、晴空蓝、深色模式、实时搜索和隐私管理。");
@@ -148,7 +149,7 @@ final class Updates {
                 boolean ok=false;
                 for(String base:new String[]{RELEASES+"download/v"+r.version+"/",RAW}){
                     if(id!=generation)return;
-                    try(InputStream in=open(base+"SuiKe.apk");OutputStream out=new FileOutputStream(tmp)){
+                    try(InputStream in=open(base+r.file);OutputStream out=new FileOutputStream(tmp)){
                         r.copyVerified(in,out);ok=true;break;
                     }catch(IOException unavailable){/* The main branch also carries the signed APK. */}
                 }
@@ -159,7 +160,7 @@ final class Updates {
                     if(!verified.renameTo(UpdateFile.file(owner))){
                         verified.delete();message("无法保存更新包");return;
                     }
-                    prefs.edit().putInt("downloaded",r.code).apply();
+                    prefs.edit().putInt("downloaded",r.code).putString("downloadName",r.file).apply();
                     Sheet s=new Sheet(owner,"已验证  "+r.version);
                     s.note("文件完整，应用签名与当前版本一致。安装将中断播放，学习记录会保留。");
                     s.confirm("继续安装",false,()->install(r));s.show();

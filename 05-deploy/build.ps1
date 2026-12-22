@@ -31,7 +31,7 @@ try {
     if (!(Test-Path $key)){
         Invoke-Checked "$Jdk/bin/keytool.exe" @("-genkeypair","-alias","study","-keystore",$key,"-storepass","android","-keypass","android","-dname","CN=Local Android Test","-keyalg","RSA","-keysize","2048","-validity","10000")
     }
-    $apk='04-release/build/SuiKe.apk'
+    $apk="04-release/build/$(Get-KouDaiApkName)"
     if($UpdateFixture){$apk='04-release/build/UpdateFixture.apk'}
     Invoke-Checked "$Jdk/bin/java.exe" @("-jar","$bt/lib/apksigner.jar","sign","--ks",$key,"--ks-pass","pass:android","--out",$apk,"$out/aligned.apk")
     Invoke-Checked "$Jdk/bin/java.exe" @("-jar","$bt/lib/apksigner.jar","verify","--verbose",$apk)

@@ -10,7 +10,7 @@ local.properties
 *.key
 *.idsig
 *.apk
-!/04-release/SuiKe.apk
+!/04-release/KouDai[0-9]*.[0-9]*.apk
 !/04-release/SuiKe-1.3.0-offline.apk
 __pycache__/
 *.py[cod]

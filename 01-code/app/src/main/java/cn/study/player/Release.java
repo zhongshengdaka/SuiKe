@@ -7,7 +7,7 @@ import java.util.*;
 
 final class Release {
     static final long DAY=86400000L;
-    final String version,notes,sha;
+    final String version,notes,sha,file;
     final int code,size;
     private Release(Properties p){
         version=p.getProperty("version","");
@@ -18,6 +18,8 @@ final class Release {
         if(!version.matches("[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}") ||
                 !sha.matches("[a-fA-F0-9]{64}") || code<1 || size<1 || size>32*1024*1024 ||
                 notes.length()>1500)throw new IllegalArgumentException("Invalid release");
+        file="KouDai"+version.substring(0,version.lastIndexOf('.'))+".apk";
+        if(!file.equals(p.getProperty("file",file)))throw new IllegalArgumentException("Invalid APK name");
     }
     static Release parse(String text){
         Properties p=new Properties();

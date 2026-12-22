@@ -21,8 +21,10 @@ jobs:
           version=$(sed -n 's/^version=//p' update.properties)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$GITHUB_REF_NAME" == "v$version" ]]
-          [[ "$(sed -n 's/^size=//p' update.properties)" == "$(stat -c %s SuiKe.apk)" ]]
-          [[ "$(sed -n 's/^sha256=//p' update.properties)" == "$(sha256sum SuiKe.apk | cut -d' ' -f1)" ]]
+          apk="KouDai${version%.*}.apk"
+          [[ "$(sed -n 's/^file=//p' update.properties)" == "$apk" ]]
+          [[ "$(sed -n 's/^size=//p' update.properties)" == "$(stat -c %s "$apk")" ]]
+          [[ "$(sed -n 's/^sha256=//p' update.properties)" == "$(sha256sum "$apk" | cut -d' ' -f1)" ]]
           sed -n 's/^notes=//p' update.properties > notes.txt
-          gh release create "$GITHUB_REF_NAME" SuiKe.apk update.properties \
+          gh release create "$GITHUB_REF_NAME" "$apk" update.properties \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "口袋播放器 $version" --notes-file notes.txt

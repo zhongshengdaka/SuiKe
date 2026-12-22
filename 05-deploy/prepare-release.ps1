@@ -5,7 +5,8 @@ $Jdk=Resolve-SuiKeJdk
 $bt,$android=Resolve-SuiKeSdk
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    $apk='04-release/build/SuiKe.apk'
+    $file=Get-KouDaiApkName
+    $apk="04-release/build/$file"
     $out='04-release/build/update.properties'
     $candidate=& "$bt/aapt2.exe" dump badging $apk
     if ($LASTEXITCODE -or ($candidate[0] -notmatch "name='cn.study.player' versionCode='([0-9]+)' versionName='([0-9]+\.[0-9]+\.[0-9]+)'")) {throw 'Invalid APK'}
@@ -24,7 +25,7 @@ try {
     if ($Notes.Length -gt 1500 -or $Notes -match '[\r\n\\]'){throw 'Use a single plain-text line of release notes'}
     $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $apk).Hash.ToLowerInvariant()
     $size=(Get-Item -LiteralPath $apk).Length
-    $body=@("version=$version","code=$code","size=$size","sha256=$hash","notes=$Notes")
+    $body=@("version=$version","code=$code","file=$file","size=$size","sha256=$hash","notes=$Notes")
     [IO.File]::WriteAllLines((Join-Path (Get-Location).Path $out),$body,[Text.UTF8Encoding]::new($false))
     $classes='04-release/build/tests'
     Invoke-Checked "$Jdk/bin/javac.exe" @("-encoding","UTF-8","-sourcepath","01-code/app/src/main/java","-d",$classes,"03-tests/UpdateTest.java")
