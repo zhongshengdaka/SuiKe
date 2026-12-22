@@ -22,7 +22,8 @@ public final class Playback extends Service {
     private AudioFocusRequest focus;
     private MediaPlayer player;
     private SurfaceHolder holder;
-    private long started;
+    private long started,sleepDeadline;
+    private boolean boosting,pauseAfterHold;
     private boolean resumeOnGain,foreground,bound;
     private final AudioAttributes attrs=new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build();
@@ -36,10 +37,45 @@ public final class Playback extends Service {
     boolean ready,wantsPlay,ended;
     Runnable changed;
     float speed;
+    int volume;
+    void setVolume(int percent){
+        volume=Math.max(0,Math.min(100,percent));
+        if(player!=null && ready)player.setVolume(volume/100f,volume/100f);
+    }
     Node current(){return index<0?null:queue.get(index);}
     int position(){return ready?player.getCurrentPosition():watch==null?0:(int)watch.start();}
     int duration(){return ready?player.getDuration():0;}
     boolean playing(){return ready && player.isPlaying();}
+    float effectiveSpeed(){return boosting?2f:speed;}
+    boolean boosting(){return boosting;}
+    void holdSpeed(boolean down){
+        if(down==boosting || player==null || !ready || ended)return;
+        boosting=down;
+        if(down){
+            pauseAfterHold=!wantsPlay;
+            if(pauseAfterHold){play();return;}
+        }else if(pauseAfterHold){
+            pause();return;
+        }
+        if(playing())applySpeed();
+        publish();
+    }
+    long sleepRemaining(){
+        return Math.max(0L,sleepDeadline-SystemClock.elapsedRealtime());
+    }
+    void setSleep(long delay){
+        handler.removeCallbacks(sleep);
+        sleepDeadline=delay>0?SystemClock.elapsedRealtime()+delay:0;
+        if(delay>0)handler.postDelayed(sleep,delay);
+        notifyUi();
+    }
+    private boolean checkSleep(){
+        if(sleepDeadline==0 || sleepRemaining()>0)return false;
+        stopPlayback();
+        Toast.makeText(this,"定时结束，已停止播放",Toast.LENGTH_SHORT).show();
+        return true;
+    }
+    private final Runnable sleep=()->checkSleep();
     public IBinder onBind(Intent i){bound=true;return new Link();}
     public boolean onUnbind(Intent intent){
         bound=false;
@@ -52,6 +88,7 @@ public final class Playback extends Service {
         db=Store.get(this);
         prefs=getSharedPreferences("options",0);
         speed=prefs.getFloat("speed",1f);
+        volume=prefs.getInt("volume",100);
         audio=getSystemService(AudioManager.class);
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(attrs).setOnAudioFocusChangeListener(change->{
@@ -127,6 +164,7 @@ public final class Playback extends Service {
         p.setOnPreparedListener(mp->{
             if(mp!=player)return;
             ready=true;
+            setVolume(volume);
             if(watch.start()>0)mp.seekTo(watch.start(),MediaPlayer.SEEK_CLOSEST);
             if(wantsPlay)play();else publish();
         });
@@ -138,6 +176,7 @@ public final class Playback extends Service {
             if(mp!=player || !ready)return;
             checkpoint(true);
             ended=true;wantsPlay=false;
+            if(checkSleep())return;
             int successor=next(queue,index,prefs.getBoolean("auto",true));
             if(releaseAtEnd(bound,successor))stopPlayback();
             else if(successor>=0)select(root,queue,successor);
@@ -151,12 +190,12 @@ public final class Playback extends Service {
     void step(int by){select(root,queue,index+by);}
     void toggle(){if(wantsPlay)pause();else play();}
     void play(){
-        if(player==null)return;
+        if(player==null || checkSleep())return;
         wantsPlay=true;resumeOnGain=false;
         if(!ready){publish();return;}
         if(playing())return;
         if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
-            wantsPlay=false;publish();return;
+            wantsPlay=boosting=pauseAfterHold=false;publish();return;
         }
         if(ended)player.seekTo(0);
         ended=false;
@@ -171,9 +210,9 @@ public final class Playback extends Service {
         }catch(IllegalStateException ex){failure();}
     }
     private void applySpeed(){
-        try{player.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(1f));}
+        try{player.setPlaybackParams(new PlaybackParams().setSpeed(effectiveSpeed()).setPitch(1f));}
         catch(IllegalArgumentException | IllegalStateException e){
-            speed=1f;
+            if(boosting)boosting=false;else speed=1f;
             Toast.makeText(this,"此设备不支持该倍速",Toast.LENGTH_SHORT).show();
         }
     }
@@ -196,7 +235,7 @@ public final class Playback extends Service {
     }
     void pause(){suspend(true);}
     private void suspend(boolean abandon){
-        resumeOnGain=false;wantsPlay=false;
+        resumeOnGain=false;wantsPlay=boosting=pauseAfterHold=false;
         if(playing())player.pause();
         if(started!=0)checkpoint(false);
         started=0;
@@ -206,7 +245,7 @@ public final class Playback extends Service {
     }
     private final Runnable tick=new Runnable(){
         public void run(){
-            if(playing()){
+            if(!checkSleep() && playing()){
                 checkpoint(false);
                 notifyUi();
                 handler.postDelayed(this,2000);
@@ -224,10 +263,11 @@ public final class Playback extends Service {
         handler.removeCallbacks(tick);
         if(started!=0)checkpoint(false);
         if(player!=null){player.release();player=null;}
-        ready=wantsPlay=resumeOnGain=false;
+        ready=wantsPlay=resumeOnGain=boosting=pauseAfterHold=false;
         width=height=0;started=0;
     }
     void stopPlayback(){
+        handler.removeCallbacks(sleep);sleepDeadline=0;
         releasePlayer();
         audio.abandonAudioFocusRequest(focus);
         index=-1;queue=Collections.emptyList();root="";watch=null;ended=false;
@@ -253,7 +293,7 @@ public final class Playback extends Service {
         session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_PAUSE |
                 PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY|PlaybackState.ACTION_SEEK_TO|
                 PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_STOP)
-                .setState(state,position(),playing()?speed:0).build());
+                .setState(state,position(),playing()?effectiveSpeed():0).build());
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,current().name)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION,duration()).build());
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class)
@@ -273,7 +313,7 @@ public final class Playback extends Service {
         if(!playing())stopPlayback();
     }
     public void onDestroy(){
-        changed=null;releasePlayer();
+        changed=null;handler.removeCallbacks(sleep);releasePlayer();
         audio.abandonAudioFocusRequest(focus);
         unregisterReceiver(unplug);session.release();super.onDestroy();
     }

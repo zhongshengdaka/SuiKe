@@ -14,10 +14,13 @@ def ui():
     return ET.fromstring(shell("cat","/data/local/tmp/lesson-ui.xml"))
 def labels():
     return [x.get("text") for x in ui().iter() if x.get("text")]
-def click(text):
+def click(text,occurrence=0):
     import re
     for v in ui().iter():
         if text in (v.get("text"),v.get("content-desc")):
+            if occurrence:
+                occurrence-=1
+                continue
             l,t,r,b=map(int,re.findall(r"\d+",v.get("bounds")))
             shell("input","tap",(l+r)//2,(t+b)//2)
             time.sleep(.6)
@@ -35,7 +38,7 @@ def check_watch():
     assert "720x1520" in shell("wm size")
     click("2.mp4")
     time.sleep(4)
-    shell("input tap 218 656")
+    shell("input tap 350 325")
     time.sleep(1)
     assert any("最近" in s and "累计" in s for s in labels())
     click("倍速")
@@ -49,7 +52,7 @@ def check_watch():
     assert "1.5×" in items and "退出全屏" in items,items
     shell("input","keyevent","BACK")
     time.sleep(1)
-    click("播放")
+    shell("input tap 350 325")
     shell("input","keyevent","HOME")
     time.sleep(2)
     state=shell("dumpsys","media_session").split("cn.study.player/Lessons")[-1]
@@ -58,7 +61,7 @@ def check_watch():
     print("PASS progress, 1.5x, full screen, background")
     shell("am start -n cn.study.player/.MainActivity")
     time.sleep(1)
-    shell("input tap 218 656")
+    shell("input tap 350 325")
     time.sleep(1)
     print(labels())
 def check_reset():

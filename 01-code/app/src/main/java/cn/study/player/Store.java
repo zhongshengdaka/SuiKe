@@ -12,13 +12,35 @@ final class Store extends SQLiteOpenHelper {
         if(instance==null) instance=new Store(c.getApplicationContext());
         return instance;
     }
-    private Store(Context c){super(c,"lessons.db",null,1);setWriteAheadLoggingEnabled(true);}
+    private Store(Context c){super(c,"lessons.db",null,2);setWriteAheadLoggingEnabled(true);}
     public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE roots(root TEXT PRIMARY KEY,title TEXT)");
         db.execSQL("CREATE TABLE files(root TEXT,uri TEXT,name TEXT,path TEXT,folder INTEGER,seq INTEGER,PRIMARY KEY(root,seq))");
         db.execSQL("CREATE TABLE watch(root TEXT,uri TEXT,path TEXT,pos INTEGER,total INTEGER,latest INTEGER,spent INTEGER,done INTEGER,PRIMARY KEY(root,uri))");
+        createTags(db);
     }
-    public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){throw new IllegalStateException();}
+    public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
+        if(oldVersion<2)createTags(db);
+    }
+    private void createTags(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE tags(root TEXT NOT NULL,uri TEXT NOT NULL,label TEXT NOT NULL,PRIMARY KEY(root,uri,label))");
+    }
+    Map<String,Set<String>> tags(String root){
+        Map<String,Set<String>> result=new HashMap<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,label FROM tags WHERE root=? ORDER BY label",new String[]{root})){
+            while(c.moveToNext())result.computeIfAbsent(c.getString(0),id->new LinkedHashSet<>()).add(c.getString(1));
+        }
+        return result;
+    }
+    void setTags(String root,String id,Set<String> labels){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            db.delete("tags","root=? AND uri=?",new String[]{root,id});
+            for(String label:labels)db.execSQL("INSERT INTO tags VALUES(?,?,?)",new Object[]{root,id,label});
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
     Map<String,String> roots(){
         Map<String,String> result=new LinkedHashMap<>();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT root,title FROM roots ORDER BY title",null)){
