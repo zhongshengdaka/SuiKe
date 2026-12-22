@@ -101,13 +101,28 @@ final class Library {
                 if(n.folder)continue;
                 total++;
                 Watch w=history.get(n.id);
-                if(w==null || w.last==0)continue;
-                if(w.done)done++;else part++;
+                if(w==null)continue;
+                if(w.done)done++;else if(w.last>0)part++;
                 if(w.last>latest){latest=w.last;recent=n.name;}
             }
         }
         int percent(){return total==0?0:(int)(100L*done/total);}
         int remaining(){return total-done-part;}
+    }
+    static int recent(List<Node> queue,Map<String,Watch> history){
+        int at=0;
+        long when=0;
+        for(int i=0;i<queue.size();i++){
+            Watch w=history.get(queue.get(i).id);
+            if(w!=null && w.last>when){when=w.last;at=i;}
+        }
+        // Skip whole runs of marked lessons, keeping a real in-progress review resumable.
+        for(int i=0;i<queue.size();i++){
+            int index=(at+i)%queue.size();
+            Watch w=history.get(queue.get(index).id);
+            if(w==null || !w.done || (i==0 && w.start()>0))return index;
+        }
+        return at;
     }
     static boolean centerTap(float x,int width){
         return x>=width/3f && x<width*2f/3f;

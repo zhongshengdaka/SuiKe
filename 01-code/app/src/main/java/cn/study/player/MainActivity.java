@@ -35,6 +35,10 @@ public final class MainActivity extends Activity {
     private TextView summary,resume,filterButton,bannerTitle,bannerStatus;
     private View courseBar;
     private TextView coursePercent,courseTitle,searchIcon;
+    private TextView multiButton,moreButton;
+    private LinearLayout courseHeader,batchActions;
+    private final Set<String> checkedIds=new HashSet<>();
+    private boolean selecting;
     private EditText searchBox;
     private boolean searching;
     private int savedIndex,savedOffset;
@@ -99,7 +103,8 @@ public final class MainActivity extends Activity {
         list.setPadding(dp(this,10),0,dp(this,14),dp(this,36));list.setClipToPadding(false);
         list.setOnItemClickListener((p,v,i,id)->{
             Node item=visible.get(i);
-            if(item.folder){
+            if(selecting && !item.folder)toggleSelection(item);
+            else if(item.folder){
                 if(!collapsed.add(item.path))collapsed.remove(item.path);
                 rebuild();
             }else if(active() && service.current().id.equals(item.id) && service.isQueue(queue))service.toggle();
@@ -107,11 +112,16 @@ public final class MainActivity extends Activity {
         });
         list.setOnItemLongClickListener((p,v,i,id)->{
             Node item=visible.get(i);
-            if(item.folder)reset(item.path,item.name);
+            if(selecting)toggleSelection(item);
+            else if(item.folder)reset(item.path,item.name);
             else{
                 Sheet dialog=new Sheet(this,item.name);
-                dialog.note(item.path+"\n\n"+details(history.get(item.id)));
+                Watch w=history.get(item.id);
+                boolean done=w!=null && w.done;
+                dialog.note(item.path+"\n\n"+details(w));
+                dialog.row(done?"取消已看完":"标为已看完",()->markDone(Collections.singletonList(item),!done));
                 dialog.row("编辑标签",()->editTags(item));
+                dialog.row("多选",()->beginSelection(item));
                 dialog.confirm("播放",false,()->start(queue.indexOf(item)));
                 dialog.show();
             }
@@ -488,6 +498,7 @@ public final class MainActivity extends Activity {
     }
     private void open(String key,boolean scan){
         if(!roots.containsKey(key))return;
+        selecting=false;checkedIds.clear();
         handler.removeCallbacks(match);
         filter=prefs.getString("filter:"+key,"");
         query=prefs.getString("query:"+key,"");
@@ -519,7 +530,12 @@ public final class MainActivity extends Activity {
             getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(searchBox,0);
         });
         top.addView(searchIcon);displaySearch();
-        top.addView(icon("更多",R.drawable.ic_more,this::more));
+        multiButton=button(this,"多选",()->{
+            if(selecting)toggleSelection(null);else beginSelection(null);
+        });
+        top.addView(multiButton);
+        moreButton=icon("更多",R.drawable.ic_more,this::more);
+        top.addView(moreButton);
         homeScroll.setVisibility(View.GONE);
         playlist.setVisibility(View.VISIBLE);tab.setVisibility(View.VISIBLE);
         tab.removeAllViews();tab.setOrientation(LinearLayout.VERTICAL);pad(tab,16,11);
@@ -535,7 +551,13 @@ public final class MainActivity extends Activity {
         resume.setTextSize(13);pad(resume,13,0);resume.setTextColor(WHITE);
         resume.setCompoundDrawables(glyph(this,R.drawable.ic_queue,WHITE,17),null,null,null);
         resume.setCompoundDrawablePadding(dp(this,6));line.addView(resume);
-        tab.addView(line);
+        courseHeader=line;tab.addView(courseHeader);
+        batchActions=box(this,false);batchActions.setVisibility(View.GONE);
+        batchAction("添加标签",()->editTags(selection(),TagMode.ADD));
+        batchAction("移除标签",()->editTags(selection(),TagMode.REMOVE));
+        batchAction("标为已看完",()->markDone(selection(),true));
+        batchAction("取消已看完",()->markDone(selection(),false));
+        tab.addView(batchActions);
         LinearLayout track=box(this,false);track.setBackgroundColor(SOFT);
         courseBar=new View(this);
         track.setWeightSum(1000);
@@ -567,6 +589,11 @@ public final class MainActivity extends Activity {
     private void applyQueue(){
         queue=tagged(tree,tags,filter);
         if(!query.isEmpty())queue=search(queue,query);
+        if(selecting){
+            Set<String> ids=new HashSet<>();
+            for(Node n:queue)ids.add(n.id);
+            checkedIds.retainAll(ids);
+        }
         // Browsing has its own results. Only selecting a video commits a search queue.
         if(active()){
             String committed=prefs.getString("playingQuery:"+root,"");
@@ -628,22 +655,100 @@ public final class MainActivity extends Activity {
         }
         return s;
     }
+    private void batchAction(String title,Runnable task){
+        TextView button=button(this,title,task);
+        pad(button,1,0);button.setTextSize(13);
+        weight(batchActions,button);
+    }
+    private void beginSelection(Node first){
+        if(searching){
+            hideKeyboard();
+            if(!normalizeQuery(searchBox.getText().toString()).equals(query))applySearch();
+            handler.removeCallbacks(match);
+        }
+        if(queue.isEmpty()){toast("没有可选择的视频");return;}
+        selecting=true;
+        if(first!=null && queue.contains(first))checkedIds.add(first.id);
+        searchBox.setVisibility(View.GONE);searchIcon.setVisibility(View.GONE);
+        moreButton.setVisibility(View.GONE);courseTitle.setVisibility(View.VISIBLE);
+        courseHeader.setVisibility(View.GONE);batchActions.setVisibility(View.VISIBLE);
+        updateSelection();
+    }
+    private void endSelection(){
+        if(!selecting)return;
+        selecting=false;checkedIds.clear();
+        courseTitle.setText(roots.get(root));multiButton.setText("多选");
+        searchIcon.setVisibility(View.VISIBLE);moreButton.setVisibility(View.VISIBLE);
+        batchActions.setVisibility(View.GONE);courseHeader.setVisibility(View.VISIBLE);
+        displaySearch();rows.notifyDataSetChanged();
+    }
+    private List<Node> selection(){
+        List<Node> result=new ArrayList<>();
+        for(Node n:queue)if(checkedIds.contains(n.id))result.add(n);
+        return result;
+    }
+    private void toggleSelection(Node item){
+        if(item!=null && !item.folder){
+            if(!checkedIds.add(item.id))checkedIds.remove(item.id);
+        }else{
+            Set<String> group=new HashSet<>();
+            for(Node n:queue)if(item==null || inside(n.path,item.path))group.add(n.id);
+            if(checkedIds.containsAll(group))checkedIds.removeAll(group);else checkedIds.addAll(group);
+        }
+        updateSelection();
+    }
+    private void updateSelection(){
+        courseTitle.setText("已选 "+checkedIds.size()+" / "+queue.size()+" 集");
+        multiButton.setText(!queue.isEmpty() && checkedIds.size()==queue.size()?"取消全选":"全选");
+        for(int i=0;i<batchActions.getChildCount();i++){
+            View action=batchActions.getChildAt(i);
+            action.setEnabled(!checkedIds.isEmpty());
+            action.setAlpha(checkedIds.isEmpty()?.4f:1f);
+        }
+        rows.notifyDataSetChanged();
+    }
+    private void markDone(List<Node> items,boolean done){
+        if(items.isEmpty())return;
+        db.markDone(root,items,done);
+        // The active service periodically saves its own Watch instance.
+        for(Node n:items){
+            Watch w=history.computeIfAbsent(n.id,id->new Watch());
+            if(active() && n.id.equals(service.current().id)){
+                w=service.watch;
+                history.put(n.id,w);
+            }
+            w.done=done;
+        }
+        endSelection();stats();rows.notifyDataSetChanged();
+        toast(items.size()+" 集"+(done?"已标为看完":"已取消完成标记"));
+    }
     private Set<String> availableTags(){
         Set<String> result=new TreeSet<>();
         for(Node n:tree)if(tags.containsKey(n.id))result.addAll(tags.get(n.id));
         return result;
     }
-    private void editTags(Node n){
-        Set<String> chosen=new LinkedHashSet<>(tags.getOrDefault(n.id,Collections.emptySet()));
+    private enum TagMode { EDIT, ADD, REMOVE }
+    private void editTags(Node n){editTags(Collections.singletonList(n),TagMode.EDIT);}
+    private void editTags(List<Node> items,TagMode mode){
+        if(items.isEmpty())return;
+        boolean single=mode==TagMode.EDIT,remove=mode==TagMode.REMOVE;
+        Set<String> chosen=new LinkedHashSet<>();
+        if(single)chosen.addAll(tags.getOrDefault(items.get(0).id,Collections.emptySet()));
         Set<String> options=new LinkedHashSet<>(Arrays.asList("重点","复习","收藏"));
-        options.addAll(availableTags());
-        Sheet dialog=new Sheet(this,"视频标签");
+        if(remove){
+            options.clear();
+            for(Node n:items)options.addAll(tags.getOrDefault(n.id,Collections.emptySet()));
+            if(options.isEmpty()){toast("所选视频没有标签");return;}
+        }else options.addAll(availableTags());
+        Sheet dialog=new Sheet(this,single?"视频标签":remove?"批量移除标签":"批量添加标签");
         LinearLayout content=dialog.content;
-        TextView title=label(this,n.name,14,MUTED,false);single(title);content.addView(title);
+        if(single){
+            TextView title=label(this,items.get(0).name,14,MUTED,false);single(title);content.addView(title);
+        }else dialog.note("已选 "+items.size()+" 集 · "+(remove?"仅移除勾选的标签":"保留每集已有的标签"));
         EditText custom=new EditText(this);
         custom.setContentDescription("新标签");custom.setHint("新标签（选填，最多 20 字）");
         custom.setSingleLine(true);custom.setTextColor(INK);custom.setHintTextColor(MUTED);
-        content.addView(custom,new LinearLayout.LayoutParams(-1,-2));
+        if(!remove)content.addView(custom,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout line=null;
         int i=0;
         for(String label:options){
@@ -658,14 +763,22 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
             int gap=dp(this,4);lp.setMargins(gap,gap,gap,gap);line.addView(option,lp);
         }
-        dialog.primary("保存",false,()->{
+        String key=root;
+        dialog.primary(single?"保存":remove?"确认移除":"确认添加",remove,()->{
+            if(!key.equals(root)){dialog.dismiss();return;}
             String added=custom.getText().toString().trim();
             if(added.codePointCount(0,added.length())>20){
                 custom.setError("标签最多 20 字");return;
             }
             if(!added.isEmpty())chosen.add(added);
-            db.setTags(root,n.id,chosen);
-            if(chosen.isEmpty())tags.remove(n.id);else tags.put(n.id,chosen);
+            if(single)db.setTags(root,items.get(0).id,chosen);
+            else{
+                if(chosen.isEmpty()){toast("请先选择标签");return;}
+                db.changeTags(root,items,chosen,!remove);
+                endSelection();
+                toast("已更新 "+items.size()+" 集的标签");
+            }
+            tags=db.tags(root);
             applyQueue();dialog.dismiss();
         });
         dialog.show();
@@ -705,27 +818,16 @@ public final class MainActivity extends Activity {
             skip=null;visible.add(n);
             if(n.folder && collapsed.contains(n.path))skip=n.path;
         }
-        rows.notifyDataSetChanged();stats();
+        if(selecting)updateSelection();else rows.notifyDataSetChanged();
+        stats();
     }
     private boolean active(){return service!=null && service.current()!=null && service.root.equals(root);}
-    private int recent(){
-        int at=0;long when=0;
-        for(int i=0;i<queue.size();i++){
-            Watch w=history.get(queue.get(i).id);
-            if(w!=null && w.last>when){when=w.last;at=i;}
-        }
-        if(!queue.isEmpty()){
-            Watch w=history.get(queue.get(at).id);
-            if(w!=null && w.done && w.start()==0 && at+1<queue.size())at++;
-        }
-        return at;
-    }
     private void resumeRecent(){
         if(filtered()){start(0);return;}
         if(active()){
             if(!service.wantsPlay)service.play();
             collapsed.clear();rebuild();locate();
-        }else start(recent());
+        }else start(recent(queue,history));
     }
     private void start(int index){
         if(service==null || index<0 || index>=queue.size())return;
@@ -812,7 +914,7 @@ public final class MainActivity extends Activity {
         lastId=id;
         if(!root.isEmpty()){
             stats();rows.notifyDataSetChanged();
-            if(switched && active() && (!searching || service.isQueue(queue)))locate();
+            if(switched && active() && !selecting && (!searching || service.isQueue(queue)))locate();
         }else if(switched || (exists && !service.wantsPlay))showCards();
     }
     private void sizePanel(){
@@ -849,6 +951,7 @@ public final class MainActivity extends Activity {
     public void onBackPressed(){
         if(settingsPage!=null)closeSettings();
         else if(full)full(false);
+        else if(selecting)endSelection();
         else if(searching)exitSearch();
         else if(!root.isEmpty())library();
         else super.onBackPressed();
@@ -866,12 +969,14 @@ public final class MainActivity extends Activity {
     }
     private String details(Watch w){
         String count="   ·   完播 "+(w==null?0:w.plays)+" 次";
+        if(w!=null && w.last==0 && w.done)return "已看完（手动标记）"+count;
         if(w==null || w.last==0)return (w!=null && w.plays>0?"无进度"+count:"未观看");
         return (w.done?"已看完":"观看中")+count+"    "+clock(w.position)+" / "+clock(w.duration)+
                 "\n最近 "+date(w.last)+"   累计 "+clock(w.spent);
     }
     private String compact(Watch w){
         if(w==null)return "未观看";
+        if(w.last==0 && w.done)return "已看完 · 手动标记";
         if(w.last==0)return w.plays>0?"无进度 · 完播 "+w.plays+" 次":"未观看";
         if(w.done)return "已看完 · "+w.plays+" 次"+(w.start()>0?" · 复习至 "+clock(w.position):"");
         return "已看 "+clock(w.position);
@@ -888,20 +993,28 @@ public final class MainActivity extends Activity {
             wrapper.setPadding(indent,dp(MainActivity.this,1),0,dp(MainActivity.this,1));
             boolean selected=active() && n.id.equals(service.current().id);
             LinearLayout body=box(MainActivity.this,true);pad(body,12,n.folder?4:10);
-            shape(body,selected?TINT:n.folder?SOFT:BG,16);
+            boolean checked=selecting && checkedIds.contains(n.id);
+            shape(body,(selecting?checked:selected)?TINT:n.folder?SOFT:BG,16);
             wrapper.addView(body,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout line=box(MainActivity.this,false);body.addView(line);
             if(n.folder){
-                int total=0,done=0;
+                int total=0,done=0,picked=0;
                 for(Node child:queue)if(inside(child.path,n.path)){
                     total++;Watch w=history.get(child.id);if(w!=null && w.done)done++;
+                    if(checkedIds.contains(child.id))picked++;
                 }
                 line.addView(label(MainActivity.this,collapsed.contains(n.path)?"▸  ":"▾  ",17,ACCENT,true));
                 TextView name=label(MainActivity.this,n.name,15,INK,true);single(name);weight(line,name);
-                line.addView(label(MainActivity.this,"  "+done+" / "+total,13,MUTED,true));
-                TextView more=button(MainActivity.this,"⋮",()->reset(n.path,n.name));
-                more.setTextSize(20);more.setMinWidth(dp(MainActivity.this,40));more.setMinHeight(dp(MainActivity.this,30));
-                more.setFocusable(false);more.setContentDescription("重置文件夹 "+n.name);line.addView(more);
+                line.addView(label(MainActivity.this,"  "+(selecting?picked:done)+" / "+total,13,MUTED,true));
+                if(selecting){
+                    TextView group=button(MainActivity.this,total>0 && picked==total?"取消":"全选",()->toggleSelection(n));
+                    group.setFocusable(false);group.setEnabled(total>0);
+                    group.setContentDescription(group.getText()+"文件夹 "+n.name);line.addView(group);
+                }else{
+                    TextView more=button(MainActivity.this,"⋮",()->reset(n.path,n.name));
+                    more.setTextSize(20);more.setMinWidth(dp(MainActivity.this,40));more.setMinHeight(dp(MainActivity.this,30));
+                    more.setFocusable(false);more.setContentDescription("重置文件夹 "+n.name);line.addView(more);
+                }
             }else{
                 Watch w=history.get(n.id);
                 int number=queue.indexOf(n)+1;
@@ -932,6 +1045,16 @@ public final class MainActivity extends Activity {
                 if(tags.containsKey(n.id)){
                     TextView badges=label(MainActivity.this,"#"+String.join("   #",tags.get(n.id)),12,ACCENT,true);
                     single(badges);info.addView(badges);
+                }
+                if(selecting){
+                    CheckBox check=new CheckBox(MainActivity.this);
+                    check.setContentDescription("选择 "+n.name);
+                    check.setButtonTintList(android.content.res.ColorStateList.valueOf(checked?ACCENT:MUTED));
+                    check.setChecked(checked);check.setFocusable(false);
+                    check.setOnClickListener(v->toggleSelection(n));
+                    check.setMinWidth(dp(MainActivity.this,40));check.setMinHeight(dp(MainActivity.this,44));
+                    line.addView(check);
+                    return wrapper;
                 }
                 TextView end=button(MainActivity.this,"",()->editTags(n));
                 end.setContentDescription("编辑标签 "+n.name);end.setFocusable(false);

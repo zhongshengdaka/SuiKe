@@ -42,6 +42,33 @@ final class Store extends SQLiteOpenHelper {
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
     }
+    void changeTags(String root,List<Node> items,Set<String> labels,boolean add){
+        SQLiteDatabase db=getWritableDatabase();
+        String sql=add?"INSERT OR IGNORE INTO tags VALUES(?,?,?)":
+                "DELETE FROM tags WHERE root=? AND uri=? AND label=?";
+        db.beginTransaction();
+        try{
+            for(Node item:items)for(String label:labels)
+                db.execSQL(sql,new Object[]{root,item.id,label});
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
+    void markDone(String root,List<Node> items,boolean done){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            for(Node item:items){
+                // A manual mark has no playback timestamp and must never replace a real bookmark.
+                if(done)db.execSQL("INSERT OR IGNORE INTO watch VALUES(?,?,?,0,0,0,0,1,0)",
+                        new Object[]{root,item.id,item.path});
+                db.execSQL("UPDATE watch SET done=? WHERE root=? AND uri=?",
+                        new Object[]{done?1:0,root,item.id});
+                if(!done)db.delete("watch","root=? AND uri=? AND latest=0 AND plays=0",
+                        new String[]{root,item.id});
+            }
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
     Map<String,String> roots(){
         Map<String,String> result=new LinkedHashMap<>();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT root,title FROM roots ORDER BY title",null)){
@@ -100,7 +127,7 @@ final class Store extends SQLiteOpenHelper {
         try{
             if(progress)db.execSQL("UPDATE watch SET pos=0,total=0,latest=0,spent=0,done=0 WHERE "+scope,args);
             if(counts)db.execSQL("UPDATE watch SET plays=0 WHERE "+scope,args);
-            if(progress || counts)db.delete("watch",scope+" AND latest=0 AND plays=0",args);
+            if(progress || counts)db.delete("watch",scope+" AND latest=0 AND plays=0 AND done=0",args);
             if(tags){
                 if(path.isEmpty())db.delete("tags",scope,args);
                 else db.delete("tags","root=? AND uri IN (SELECT uri FROM files WHERE "+scope+")",
