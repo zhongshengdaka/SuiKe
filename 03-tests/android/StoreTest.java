@@ -21,19 +21,33 @@ public class StoreTest extends Instrumentation {
                 throw new AssertionError("tag scope");
             n.path="A2/2.mp4";
             db.replace(a,"A2",Collections.singletonList(n));
-            db.reset(a,"A");
+            db.reset(a,"A",true,true,true);
             if(!db.history(a).containsKey(n.id)) throw new AssertionError("old path lost progress");
-            db.reset(a,"A2");
+            db.reset(a,"A2",true,false,false);
             if(!db.history(a).isEmpty())throw new AssertionError("new path not reset");
             if(db.history(b).get(n.id).position!=1000)throw new AssertionError("second playlist changed");
             if(!db.tags(a).get(n.id).equals(labels)) throw new AssertionError("reset cleared tags");
+            w.save(9000,9000,200,60,true);
+            db.save(a,n,w);
+            db.reset(a,"A2",true,false,false);
+            Watch cleared=db.history(a).get(n.id);
+            if(cleared.last!=0 || cleared.done || cleared.spent!=0 || cleared.plays!=1)
+                throw new AssertionError("progress reset lost count");
+            db.save(a,n,w);
+            db.reset(a,"A2",false,true,false);
+            Watch counted=db.history(a).get(n.id);
+            if(counted.plays!=0 || !counted.done || counted.position!=9000 || !db.tags(a).containsKey(n.id))
+                throw new AssertionError("count-only reset");
+            db.save(a,n,w);
+            db.reset(a,"A2",false,false,true);
+            if(!db.tags(a).isEmpty() || db.history(a).get(n.id).plays!=1)throw new AssertionError("tag-only reset");
             db.setTags(a,n.id,Collections.singleton("例题"));
             if(!db.tags(a).get(n.id).equals(Collections.singleton("例题")))throw new AssertionError("tag removal");
             db.setTags(a,n.id,Collections.emptySet());
             if(!db.tags(a).isEmpty())throw new AssertionError("tags not cleared");
             result.putString("result","PASS move, refresh, reset by current path, root isolation, tags");
         }catch(Throwable e){result.putString("result","FAIL "+e);}
-        finally {db.reset(a,"");db.reset(b,"");db.forget(a);}
+        finally {db.reset(a,"",true,true,true);db.reset(b,"",true,true,true);db.forget(a);}
         finish(Activity.RESULT_OK,result);
     }
 }

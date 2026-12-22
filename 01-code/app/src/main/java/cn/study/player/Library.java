@@ -67,6 +67,23 @@ final class Library {
         }
         return matches;
     }
+    static String normalizeQuery(String raw){
+        return raw.replaceAll("[\\s\\p{Z}]+"," ").trim();
+    }
+    static List<Node> search(List<Node> items,String query){
+        String[] terms=normalizeQuery(query).toLowerCase(Locale.ROOT).split(" ");
+        List<Node> matches=new ArrayList<>();
+        outer:for(Node n:items){
+            if(n.folder)continue;
+            String path=n.path.toLowerCase(Locale.ROOT);
+            for(String term:terms)if(!path.contains(term))continue outer;
+            matches.add(n);
+        }
+        return matches;
+    }
+    static boolean centerTap(float x,int width){
+        return x>=width/3f && x<width*2f/3f;
+    }
     static long sleepMillis(String minutes,String seconds){
         try{
             int m=minutes.isEmpty()?0:Integer.parseInt(minutes);
@@ -99,7 +116,7 @@ final class Library {
         }
     }
     static final class Watch {
-        long position,duration,last,spent;
+        long position,duration,last,spent,plays;
         boolean done;
         void save(long pos,long total,long time,long elapsed,boolean finished){
             position=finished?total:pos;
@@ -107,6 +124,7 @@ final class Library {
             last=time;
             spent+=Math.max(0,elapsed);
             done|=finished;
+            if(finished)plays++;
         }
         long start(){return position>=duration?0:position;}
     }

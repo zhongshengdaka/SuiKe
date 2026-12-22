@@ -18,6 +18,12 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     final TextView time,rate,expand,title,timer,feedback;
     final Timeline bar;
     private final TextView bubble;
+    private final ImageView guide;
+    private boolean sideTap,showPause;
+    private final Runnable dismissGuide=()->{
+        showPause=false;
+        updateGuide();
+    };
     boolean dragging,held;
     private Library.Slide slide;
     private boolean adjusting;
@@ -34,6 +40,10 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         video=new SurfaceView(a);
         video.getHolder().addCallback(this);
         addView(video,new LayoutParams(-1,-1,Gravity.CENTER));
+        guide=new ImageView(a);
+        guide.setVisibility(GONE);
+        shape(guide,0x74091519,30);pad(guide,13,13);
+        addView(guide,new LayoutParams(dp(a,58),dp(a,58),Gravity.TOP|Gravity.CENTER_HORIZONTAL));
         feedback=label(a,"",14,WHITE,true);
         pad(feedback,14,7);shape(feedback,0xb819302f,18);
         LayoutParams hint=new LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
@@ -70,7 +80,16 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         expand=control(controls,"全屏",()->owner.full(!owner.full));
         setFocusable(true);
         setOnClickListener(v->{
-            if(owner.service!=null)owner.service.toggle();
+            Playback s=owner.service;
+            if(s!=null && sideTap){
+                removeCallbacks(dismissGuide);
+                showPause=s.wantsPlay;
+                updateGuide();
+                guide.setAlpha(.45f);
+                guide.animate().alpha(1f).setDuration(140).start();
+                if(showPause)postDelayed(dismissGuide,1600);
+            }else if(s!=null)s.toggle();
+            sideTap=false;
             reveal();
         });
         setOnLongClickListener(v->{
@@ -81,6 +100,16 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
             }
             return true;
         });
+    }
+    private void updateGuide(){
+        Playback s=owner.service;
+        if(s==null || !s.wantsPlay){
+            showPause=false;
+            removeCallbacks(dismissGuide);
+        }
+        boolean visible=s!=null && (!s.wantsPlay || showPause);
+        guide.setVisibility(visible?VISIBLE:GONE);
+        if(visible)guide.setImageResource(s.wantsPlay?R.drawable.pause:R.drawable.play);
     }
     private final class Timeline extends SeekBar {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -165,6 +194,7 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     }
     @Override public boolean onTouchEvent(MotionEvent event){
         int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN)sideTap=!Library.centerTap(event.getX(),getWidth());
         if(action==MotionEvent.ACTION_DOWN && owner.full && owner.service!=null){
             slide=new Library.Slide(event.getX(),event.getY(),getWidth(),brightness(),owner.service.volume);
         }
@@ -278,6 +308,7 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         Playback s=owner.service;
         if(s==null || s.width<1 || s.height<1 || getWidth()==0 || getHeight()==0)return;
         int bottom=owner.full?0:tools.getMeasuredHeight();
+        guide.setY((getHeight()-bottom-dp(owner,58))/2f);
         float scale=Math.min((float)getWidth()/s.width,(float)Math.max(1,getHeight()-bottom)/s.height);
         int w=Math.round(scale*s.width),h=Math.round(scale*s.height);
         LayoutParams params=(LayoutParams)video.getLayoutParams();
@@ -292,9 +323,10 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         Playback s=owner.service;
         if(s==null || s.current()==null)return;
         title.setText((s.index+1)+" / "+s.queue.size()+"   "+s.current().name);
-        setContentDescription(s.wantsPlay?"点击画面暂停，长按加速":"点击画面播放，长按加速");
-        feedback.setText(s.boosting()?"长按加速  2×":s.ended?"播放完毕 · 点击重播":"已暂停 · 点击播放");
-        feedback.setVisibility(s.boosting() || !s.wantsPlay?VISIBLE:GONE);
+        setContentDescription(s.wantsPlay?"点击画面中间暂停，长按加速":"点击画面中间播放，长按加速");
+        updateGuide();
+        feedback.setText(s.boosting()?"长按加速  2×":"播放完毕 · 点击中间重播");
+        feedback.setVisibility(s.boosting() || s.ended?VISIBLE:GONE);
         if(!s.wantsPlay)reveal();
         rate.setText(rate(s.effectiveSpeed()));
         expand.setText(owner.full?"退出全屏":"全屏");

@@ -19,7 +19,7 @@ public final class MainActivity extends Activity {
     private final ArrayList<Node> visible=new ArrayList<>();
     private final Map<String,Watch> history=new HashMap<>();
     private Map<String,Set<String>> tags=new HashMap<>();
-    private String filter="";
+    private String filter="",query="";
     private Map<String,String> roots=new LinkedHashMap<>();
     private List<Node> tree=new ArrayList<>(),queue=new ArrayList<>();
     private String root="",busy="",lastId="";
@@ -29,7 +29,8 @@ public final class MainActivity extends Activity {
     private ScrollView homeScroll;
     private ListView list;
     private FrameLayout playlist;
-    private TextView summary,resume,mode,filterButton,bannerTitle,bannerStatus;
+    private TextView summary,resume,mode,filterButton,bannerTitle,bannerStatus,searchText;
+    private LinearLayout searchRow;
     private PlayerPanel panel;
     private boolean flat,initial,foreground;
     boolean full;
@@ -124,7 +125,7 @@ public final class MainActivity extends Activity {
         String id=prefs.getString("recentId","");
         for(int i=0;i<queue.size();i++){
             Watch w=history.get(id);
-            if(queue.get(i).id.equals(id) && w!=null && (!w.done || w.start()>0)){
+            if(queue.get(i).id.equals(id) && w!=null && w.last>0 && (!w.done || w.start()>0)){
                 start(i);break;
             }
         }
@@ -172,7 +173,7 @@ public final class MainActivity extends Activity {
         home.removeAllViews();
         if(roots.isEmpty()){
             LinearLayout hero=box(this,true);shape(hero,DEEP,24);pad(hero,24,30);
-            hero.addView(label(this,"随课   /   离线播放器",14,0xffa5ecce,true));
+            hero.addView(label(this,getString(R.string.app_name)+"   /   离线学习",14,0xffa5ecce,true));
             TextView lead=label(this,"从一个目录开始学习",23,WHITE,true);pad(lead,0,20);hero.addView(lead);
             TextView explain=label(this,"保留原来的文件夹结构，按文件名连续播放。每个视频都能接着上次的位置看。",15,0xffd7ece7,false);
             explain.setLineSpacing(dp(this,4),1);hero.addView(explain);
@@ -181,7 +182,7 @@ public final class MainActivity extends Activity {
             shape(choose,0xffadf3d2,13);choose.setTextColor(DEEP);hero.addView(choose,new LinearLayout.LayoutParams(-1,dp(this,50)));
             home.addView(hero);
             TextView hint=label(this,"只读取你选中的目录和向下 5 层子目录。视频和学习记录都留在本机。",14,MUTED,false);
-            pad(hint,7,18);home.addView(hint);return;
+            pad(hint,7,18);home.addView(hint);credit();return;
         }
         home.addView(label(this,"播放列表  ·  "+roots.size(),14,MUTED,true));home.addView(space(10));
         for(Map.Entry<String,String> en:roots.entrySet()){
@@ -190,7 +191,7 @@ public final class MainActivity extends Activity {
             int done=0,part=0;long latest=0;String recent="";
             for(Node n:videos){
                 Watch w=hist.get(n.id);
-                if(w==null)continue;
+                if(w==null || w.last==0)continue;
                 if(w.done)done++;else part++;
                 if(w.last>latest){latest=w.last;recent=n.name;}
             }
@@ -208,6 +209,12 @@ public final class MainActivity extends Activity {
             go.setGravity(Gravity.CENTER_VERTICAL);pad(go,0,0);card.addView(go);
             card.setOnClickListener(v->open(key,true));home.addView(card);home.addView(space(12));
         }
+        credit();
+    }
+    private void credit(){
+        TextView footer=label(this,getString(R.string.app_name)+"   ·   "+getString(R.string.credit),12,MUTED,false);
+        footer.setGravity(Gravity.CENTER);pad(footer,0,12);
+        home.addView(footer,new LinearLayout.LayoutParams(-1,-2));
     }
     private void manage(String key){
         new AlertDialog.Builder(this).setTitle(roots.get(key)).setItems(new String[]{"打开播放列表","移出课程库"},(d,i)->{
@@ -273,8 +280,10 @@ public final class MainActivity extends Activity {
     private void open(String key,boolean scan){
         if(!roots.containsKey(key))return;
         filter=prefs.getString("filter:"+key,"");
+        query=prefs.getString("query:"+key,"");
         root=key;collapsed.clear();top.removeAllViews();
         top.addView(button(this,"‹ 返回",this::library));title(roots.get(key));
+        top.addView(button(this,"搜索",this::searchDialog));
         top.addView(button(this,"刷新",()->refresh(root,false)));
         top.addView(button(this,"设置",this::settings));
         homeScroll.setVisibility(View.GONE);
@@ -291,6 +300,10 @@ public final class MainActivity extends Activity {
         line.addView(filterButton);
         line.addView(button(this,"重置",()->reset("",roots.get(root))));
         tab.addView(line);
+        searchRow=box(this,false);tab.addView(searchRow);
+        searchText=button(this,"",this::searchDialog);single(searchText);
+        searchText.setGravity(Gravity.CENTER_VERTICAL);weight(searchRow,searchText);
+        searchRow.addView(button(this,"清除搜索",()->setQuery("")));
         summary=label(this,"",13,MUTED,false);pad(summary,1,9);tab.addView(summary);
         load();list.setSelection(0);onPlayback();
         if(scan)refresh(root,false);
@@ -302,11 +315,39 @@ public final class MainActivity extends Activity {
     }
     private void applyQueue(){
         queue=tagged(tree,tags,filter);
+        if(!query.isEmpty())queue=search(queue,query);
         if(service!=null)service.replaceQueue(root,queue);
-        mode.setVisibility(filter.isEmpty()?View.VISIBLE:View.GONE);
+        mode.setVisibility(filtered()?View.GONE:View.VISIBLE);
+        searchRow.setVisibility(query.isEmpty()?View.GONE:View.VISIBLE);
+        searchText.setText("搜索  "+query);
         filterButton.setText(filter.isEmpty()?"标签筛选":"切换标签");
         rebuild();
         if(active())panel.refresh();
+    }
+    private boolean filtered(){return !query.isEmpty() || !filter.isEmpty();}
+    private void setQuery(String raw){
+        query=normalizeQuery(raw);
+        prefs.edit().putString("query:"+root,query).apply();
+        collapsed.clear();applyQueue();list.setSelection(0);
+    }
+    private void searchDialog(){
+        LinearLayout content=box(this,true);pad(content,20,8);
+        EditText field=new EditText(this);
+        field.setContentDescription("搜索关键词");field.setHint("多个关键词用空格分隔");
+        field.setSingleLine(true);field.setText(query);field.selectAll();
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        content.addView(field,new LinearLayout.LayoutParams(-1,-2));
+        content.addView(label(this,"在当前课程的文件名和子目录中查找，同时匹配所有关键词。",13,MUTED,false));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("搜索视频").setView(content)
+                .setPositiveButton("搜索",(d,i)->setQuery(field.getText().toString()))
+                .setNegativeButton("取消",null).create();
+        field.setOnEditorActionListener((v,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)return false;
+            setQuery(field.getText().toString());dialog.dismiss();return true;
+        });
+        field.requestFocus();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.show();
     }
     private Set<String> availableTags(){
         Set<String> result=new TreeSet<>();
@@ -363,7 +404,7 @@ public final class MainActivity extends Activity {
     private void rebuild(){
         visible.clear();
         String skip=null;
-        for(Node n:filter.isEmpty()?tree:queue){
+        for(Node n:filtered()?queue:tree){
             if(flat){if(!n.folder)visible.add(n);continue;}
             if(skip!=null && inside(n.path,skip))continue;
             skip=null;visible.add(n);
@@ -385,7 +426,7 @@ public final class MainActivity extends Activity {
         return at;
     }
     private void resumeRecent(){
-        if(!filter.isEmpty()){start(0);return;}
+        if(filtered()){start(0);return;}
         if(active()){
             if(!service.wantsPlay)service.play();
             collapsed.clear();rebuild();locate();
@@ -400,28 +441,44 @@ public final class MainActivity extends Activity {
         int done=0,part=0;
         for(Node n:queue){
             Watch w=history.get(n.id);
-            if(w!=null){if(w.done)done++;else part++;}
+            if(w!=null && w.last>0){if(w.done)done++;else part++;}
         }
         String prefix=filter.isEmpty()?"":"#"+filter+"   ·   ";
-        String empty=filter.isEmpty()?"未找到视频，请检查目录或刷新":"暂无匹配视频，请切换标签";
+        String empty=!query.isEmpty()?"没有匹配的视频，请修改关键词或筛选条件":filter.isEmpty()?"未找到视频，请检查目录或刷新":"暂无匹配视频，请切换标签";
         summary.setText(prefix+(root.equals(busy)?"正在扫描目录…":queue.isEmpty()?empty:
                 queue.size()+" 集    已看完 "+done+"    在看 "+part+"    未看 "+(queue.size()-part-done)));
         resume.setEnabled(!queue.isEmpty());
-        resume.setText(!filter.isEmpty()?"按序播放":active()?(service.wantsPlay?"定位当前视频":"继续播放"):history.isEmpty()?"开始播放":"继续学习");
+        resume.setText(filtered()?"按序播放":active()?(service.wantsPlay?"定位当前视频":"继续播放"):done+part==0?"开始播放":"继续学习");
     }
     private void reset(String path,String name){
         final String key=root;
-        new AlertDialog.Builder(this).setTitle("重置整个文件夹？")
-                .setMessage("将清除「"+name+"」及其子目录的播放进度、看完标记和观看历史。视频文件会保留。")
+        boolean[] selected=new boolean[3];
+        String scope=path.isEmpty()?"整门课程":"文件夹及子目录";
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("重置"+scope+"「"+name+"」")
+                .setMultiChoiceItems(new String[]{"播放进度","观看次数","标签"},selected,(d,i,on)->{
+                    selected[i]=on;
+                    ((AlertDialog)d).getButton(DialogInterface.BUTTON_POSITIVE)
+                            .setEnabled(selected[0] || selected[1] || selected[2]);
+                })
                 .setNegativeButton("取消",null).setPositiveButton("确认重置",(d,i)->{
-                    if(active() && inside(service.current().path,path))service.stopPlayback();
-                    if(key.equals(prefs.getString("recentRoot",""))){
+                    if(!key.equals(root))return;
+                    if(active() && inside(service.current().path,path)){
+                        if(selected[0])service.stopPlayback();
+                        else if(selected[1])service.watch.plays=0;
+                    }
+                    if(selected[0] && key.equals(prefs.getString("recentRoot",""))){
                         String last=prefs.getString("recentId","");
                         for(Node n:tree)if(n.id.equals(last) && inside(n.path,path))
                             prefs.edit().remove("recentRoot").remove("recentId").apply();
                     }
-                    db.reset(key,path);load();toast("已重置播放进度");
+                    db.reset(key,path,selected[0],selected[1],selected[2]);
+                    if(selected[2] && !filter.isEmpty() && path.isEmpty()){
+                        filter="";
+                        prefs.edit().remove("filter:"+key).apply();
+                    }
+                    load();toast("已重置选中项目");
                 }).show();
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(false);
     }
     private void locate(){
         if(!active())return;
@@ -486,8 +543,9 @@ public final class MainActivity extends Activity {
         b.setMax(1000);b.setProgress(total<=0?0:(int)(value*1000/total));return b;
     }
     private String details(Watch w){
-        if(w==null || w.last==0)return "未观看";
-        return (w.done?"已看完":"观看中")+"    "+clock(w.position)+" / "+clock(w.duration)+
+        String count="   ·   观看 "+(w==null?0:w.plays)+" 次";
+        if(w==null || w.last==0)return (w!=null && w.plays>0?"无进度":"未观看")+count;
+        return (w.done?"已看完":"观看中")+count+"    "+clock(w.position)+" / "+clock(w.duration)+
                 "\n最近 "+date(w.last)+"   累计 "+clock(w.spent);
     }
     private final BaseAdapter rows=new BaseAdapter(){
@@ -498,7 +556,7 @@ public final class MainActivity extends Activity {
             Node n=visible.get(pos);
             LinearLayout wrapper=box(MainActivity.this,true);pad(wrapper,0,3);
             int depth=n.path.length()-n.path.replace("/","").length();
-            int indent=flat || !filter.isEmpty()?0:dp(MainActivity.this,Math.min(5,depth)*7);
+            int indent=flat || filtered()?0:dp(MainActivity.this,Math.min(5,depth)*7);
             wrapper.setPadding(indent,dp(MainActivity.this,3),0,dp(MainActivity.this,3));
             boolean selected=active() && n.id.equals(service.current().id);
             LinearLayout body=box(MainActivity.this,true);pad(body,13,11);
@@ -531,14 +589,14 @@ public final class MainActivity extends Activity {
                     TextView badges=label(MainActivity.this,"#"+String.join("   #",tags.get(n.id)),13,TEAL,true);
                     badges.setPadding(0,dp(MainActivity.this,3),0,0);body.addView(badges);
                 }
-                if((flat || !filter.isEmpty()) && depth>0){
+                if((flat || filtered()) && depth>0){
                     TextView path=label(MainActivity.this,n.path.substring(0,n.path.lastIndexOf('/')),12,MUTED,false);
                     single(path);body.addView(path);
                 }
                 TextView detail=label(MainActivity.this,details(w),12,w!=null && w.done?TEAL:MUTED,false);
                 detail.setLineSpacing(dp(MainActivity.this,3),1);detail.setPadding(0,dp(MainActivity.this,5),0,0);
                 body.addView(detail);
-                if(w!=null){
+                if(w!=null && w.last>0){
                     body.addView(space(5));
                     body.addView(meter(w.position,w.duration),new LinearLayout.LayoutParams(-1,dp(MainActivity.this,5)));
                 }

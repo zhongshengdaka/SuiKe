@@ -12,15 +12,16 @@ final class Store extends SQLiteOpenHelper {
         if(instance==null) instance=new Store(c.getApplicationContext());
         return instance;
     }
-    private Store(Context c){super(c,"lessons.db",null,2);setWriteAheadLoggingEnabled(true);}
+    private Store(Context c){super(c,"lessons.db",null,3);setWriteAheadLoggingEnabled(true);}
     public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE roots(root TEXT PRIMARY KEY,title TEXT)");
         db.execSQL("CREATE TABLE files(root TEXT,uri TEXT,name TEXT,path TEXT,folder INTEGER,seq INTEGER,PRIMARY KEY(root,seq))");
-        db.execSQL("CREATE TABLE watch(root TEXT,uri TEXT,path TEXT,pos INTEGER,total INTEGER,latest INTEGER,spent INTEGER,done INTEGER,PRIMARY KEY(root,uri))");
+        db.execSQL("CREATE TABLE watch(root TEXT,uri TEXT,path TEXT,pos INTEGER,total INTEGER,latest INTEGER,spent INTEGER,done INTEGER,plays INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(root,uri))");
         createTags(db);
     }
     public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
         if(oldVersion<2)createTags(db);
+        if(oldVersion<3)db.execSQL("ALTER TABLE watch ADD COLUMN plays INTEGER NOT NULL DEFAULT 0");
     }
     private void createTags(SQLiteDatabase db){
         db.execSQL("CREATE TABLE tags(root TEXT NOT NULL,uri TEXT NOT NULL,label TEXT NOT NULL,PRIMARY KEY(root,uri,label))");
@@ -76,23 +77,37 @@ final class Store extends SQLiteOpenHelper {
     }
     Map<String,Watch> history(String root){
         Map<String,Watch> result=new HashMap<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,pos,total,latest,spent,done FROM watch WHERE root=?",new String[]{root})){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,pos,total,latest,spent,done,plays FROM watch WHERE root=?",new String[]{root})){
             while(c.moveToNext()){
                 Watch w=new Watch();
                 w.position=c.getLong(1);w.duration=c.getLong(2);w.last=c.getLong(3);
                 w.spent=c.getLong(4);w.done=c.getInt(5)!=0;
+                w.plays=c.getLong(6);
                 result.put(c.getString(0),w);
             }
         }
         return result;
     }
     void save(String root,Node n,Watch w){
-        getWritableDatabase().execSQL("INSERT OR REPLACE INTO watch VALUES(?,?,?,?,?,?,?,?)",
-                new Object[]{root,n.id,n.path,w.position,w.duration,w.last,w.spent,w.done?1:0});
+        getWritableDatabase().execSQL("INSERT OR REPLACE INTO watch VALUES(?,?,?,?,?,?,?,?,?)",
+                new Object[]{root,n.id,n.path,w.position,w.duration,w.last,w.spent,w.done?1:0,w.plays});
     }
-    void reset(String root,String path){
-        if(path.isEmpty())getWritableDatabase().delete("watch","root=?",new String[]{root});
-        else getWritableDatabase().delete("watch","root=? AND substr(path,1,length(?))=?",new String[]{root,path+"/",path+"/"});
+    void reset(String root,String path,boolean progress,boolean counts,boolean tags){
+        SQLiteDatabase db=getWritableDatabase();
+        String scope=path.isEmpty()?"root=?":"root=? AND substr(path,1,length(?))=?";
+        String[] args=path.isEmpty()?new String[]{root}:new String[]{root,path+"/",path+"/"};
+        db.beginTransaction();
+        try{
+            if(progress)db.execSQL("UPDATE watch SET pos=0,total=0,latest=0,spent=0,done=0 WHERE "+scope,args);
+            if(counts)db.execSQL("UPDATE watch SET plays=0 WHERE "+scope,args);
+            if(progress || counts)db.delete("watch",scope+" AND latest=0 AND plays=0",args);
+            if(tags){
+                if(path.isEmpty())db.delete("tags",scope,args);
+                else db.delete("tags","root=? AND uri IN (SELECT uri FROM files WHERE "+scope+")",
+                        new String[]{root,root,path+"/",path+"/"});
+            }
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
     }
     void forget(String root){
         // Removing an index leaves its history intact if the user later adds the same tree.

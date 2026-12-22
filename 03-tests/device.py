@@ -66,10 +66,11 @@ def check_watch():
     print(labels())
 def check_reset():
     click("重置")
+    click("播放进度")
     click("确认重置")
     rows=labels()
     print(rows)
-    assert sum("未观看" in s for s in rows)==3
+    assert sum(s.startswith(("未观看","无进度")) for s in rows)==3
     assert not any("累计" in s for s in rows)
 if __name__=="__main__":
     for name in sys.argv[1:]:

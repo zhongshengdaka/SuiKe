@@ -173,7 +173,7 @@ public final class Playback extends Service {
             return true;
         });
         p.setOnCompletionListener(mp->{
-            if(mp!=player || !ready)return;
+            if(mp!=player || !ready || ended)return;
             checkpoint(true);
             ended=true;wantsPlay=false;
             if(checkSleep())return;
@@ -301,7 +301,7 @@ public final class Playback extends Service {
         session.setSessionActivity(open);
         Notification note=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_stat)
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2))
-                .setContentTitle(current().name).setContentText("随课 · "+(index+1)+" / "+queue.size())
+                .setContentTitle(current().name).setContentText(getString(R.string.app_name)+" · "+(index+1)+" / "+queue.size())
                 .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(wantsPlay)
                 .addAction(action("prev",android.R.drawable.ic_media_previous,"上一集"))
                 .addAction(action("toggle",wantsPlay?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,wantsPlay?"暂停":"播放"))
