@@ -14,6 +14,7 @@ import static cn.study.player.Ui.*;
 final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     final MainActivity owner;
     final SurfaceView video;
+    private int sourceWidth,sourceHeight;
     final LinearLayout tools;
     final TextView time,rate,title,feedback;
     private final ImageButton play,previous,next,timer,expand;
@@ -45,7 +46,7 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         setBackgroundColor(Color.BLACK);
         video=new SurfaceView(a);
         video.getHolder().addCallback(this);
-        addView(video,new LayoutParams(-1,-1,Gravity.CENTER));
+        addView(video,new LayoutParams(-1,-1,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
         guide=new ImageView(a);
         guide.setVisibility(GONE);
         shape(guide,0x65091519,22);pad(guide,10,10);
@@ -338,23 +339,24 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         dialog.show();
     }
     public void surfaceCreated(SurfaceHolder h){if(owner.service!=null)owner.service.attach(h);}
-    public void surfaceChanged(SurfaceHolder h,int format,int w,int h2){fit();}
+    public void surfaceChanged(SurfaceHolder h,int format,int width,int height){}
     public void surfaceDestroyed(SurfaceHolder h){endHold();finishSlide();bar.finish(false);if(owner.service!=null)owner.service.attach(null);}
-    protected void onSizeChanged(int w,int h,int oldw,int oldh){post(this::fit);}
-    void fit(){
-        Playback s=owner.service;
-        if(s==null || s.width<1 || s.height<1 || getWidth()==0 || getHeight()==0)return;
-        int bottom=owner.full?0:dp(owner,52);
-        guide.setY((getHeight()-bottom-guide.getLayoutParams().height)/2f);
-        float scale=Math.min((float)getWidth()/s.width,(float)Math.max(1,getHeight()-bottom)/s.height);
-        int w=Math.round(scale*s.width),h=Math.round(scale*s.height);
-        LayoutParams params=(LayoutParams)video.getLayoutParams();
-        int top=Math.max(0,(getHeight()-bottom-h)/2);
-        if(params.width!=w || params.height!=h || params.topMargin!=top || params.gravity!=(Gravity.TOP|Gravity.CENTER_HORIZONTAL)){
-            params.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
-            params.width=w;params.height=h;params.topMargin=top;
-            video.setLayoutParams(params);
+    // The parent gives us exact bounds. Measure both children in this pass, before
+    // the surface changes. A paused player may never deliver another video frame.
+    @Override protected void onMeasure(int widthSpec,int heightSpec){
+        int width=MeasureSpec.getSize(widthSpec);
+        int height=Math.max(0,MeasureSpec.getSize(heightSpec)-(owner.full?0:dp(owner,52)));
+        int w=width,h=height;
+        if(sourceWidth>0 && sourceHeight>0){
+            double scale=Math.min((double)width/sourceWidth,(double)height/sourceHeight);
+            w=(int)Math.round(sourceWidth*scale);
+            h=(int)Math.round(sourceHeight*scale);
         }
+        LayoutParams frame=(LayoutParams)video.getLayoutParams();
+        frame.width=w;frame.height=h;frame.topMargin=(height-h)/2;
+        LayoutParams icon=(LayoutParams)guide.getLayoutParams();
+        icon.topMargin=(height-icon.height)/2;
+        super.onMeasure(widthSpec,heightSpec);
     }
     void refresh(){
         Playback s=owner.service;
@@ -379,7 +381,11 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         expand.setContentDescription(owner.full?"退出全屏":"全屏");
         expand.setTooltipText(expand.getContentDescription());
         setKeepScreenOn(s.playing());
-        fit();progress();
+        if(sourceWidth!=s.width || sourceHeight!=s.height){
+            sourceWidth=s.width;sourceHeight=s.height;
+            requestLayout();
+        }
+        progress();
     }
     void progress(){
         Playback s=owner.service;

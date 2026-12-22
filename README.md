@@ -11,7 +11,7 @@
 | [01-code](01-code) | Android 应用源码、资源和清单 |
 | [02-docs](02-docs) | 架构调研、设计、任务清单和运行截图 |
 | [03-tests](03-tests) | JVM 测试、Android 数据库测试、模拟器脚本和视频样例生成脚本 |
-| [04-release](04-release) | [口袋播放器 1.5.1 安装包](04-release/KouDai1.5.apk) |
+| [04-release](04-release) | [口袋播放器 1.5.2 安装包](04-release/KouDai1.5.apk) |
 | [05-deploy](05-deploy) | APK 构建、签名校验和 ADB 安装脚本 |
 
 Git 管理以上五个目录。本机 SDK、签名密钥、测试样例和临时构建目录不会上传。
@@ -97,6 +97,7 @@ Git 管理以上五个目录。本机 SDK、签名密钥、测试样例和临时
 - 在首个 60 秒测试视频暂停时运行 `python 03-tests/gestures.py`，检查进度拖动、全屏左右滑动和退出后的亮度恢复。
 - 长列表测试放在最后。运行 `./03-tests/fixture.ps1 -LongList`，将生成的 `04-release/build/fixture-long/Series` 推送到模拟器的 `Movies/Lessons/` 目录。打开该课程并暂停播放后，运行 `python 03-tests/rail.py`，检查右侧滚动条能否拖到列表首尾。
 - `python 03-tests/surface.py` 在第一个测试视频暂停时检查重新连接画面不会倒退到前一关键帧。
+- `python 03-tests/rotation.py` 需要 Pillow。将 Lessons 的第一集 16:9 彩条视频暂停，在 720×1520、300 dpi 的模拟器上运行。脚本往返切换全屏 10 轮，检查视频区域边界、实际像素、暂停断点和播放状态。
 - `./03-tests/store.ps1` 生成独立的 `04-release/build/dbtest.apk`。在测试模拟器上安装同一密钥签名的应用和测试 APK，运行 `adb shell am instrument -w cn.study.player.tests/cn.study.player.StoreTest`，检查移动后重扫、重置范围和不同播放列表的隔离。
 
 本次验证使用模拟器与合成视频，实际手机的硬件解码、系统电池管理和文件提供方仍可能影响表现。
@@ -108,6 +109,8 @@ Git 管理以上五个目录。本机 SDK、签名密钥、测试样例和临时
 3. `./05-deploy/build.ps1 -UpdateFixture` 生成仅供测试的低版本号安装包 `04-release/build/UpdateFixture.apk`。在专用测试模拟器上安装此包，检查实际更新提示、下载与系统确认。该文件不会替换正式构建。
 
 ## 1.5 验证记录
+
+1.5.2 修复暂停时切换全屏后视频偏到底部、切回小屏后画面缩小的问题。视频和中央暂停提示现在按同一次布局的有效尺寸定位，切换时保留原始宽高比和播放状态。
 
 在 Android 15 测试模拟器上覆盖安装，检查单行控制条、四种主题色、倍速、定时、上下集、全屏手势、进度拖动和后台重新连接画面。独立分集、标签、播放次数和整课进度的回归测试通过。页面截图使用自制英语课测试片，实际画面由所选本地视频提供。
 

@@ -789,7 +789,7 @@ public final class MainActivity extends Activity {
         int height=full?-1:Math.min(videoHeight+dp(this,52),Math.round(metrics.heightPixels*.39f));
         if(panel.getLayoutParams().height!=height)panel.setLayoutParams(new LinearLayout.LayoutParams(-1,height));
     }
-    public void onConfigurationChanged(Configuration newConfig){super.onConfigurationChanged(newConfig);sizePanel();panel.fit();}
+    public void onConfigurationChanged(Configuration newConfig){super.onConfigurationChanged(newConfig);sizePanel();}
     private int systemBars(){return night?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;}
     private void applySystemTheme(){
         getWindow().getDecorView().setSystemUiVisibility(systemBars());
