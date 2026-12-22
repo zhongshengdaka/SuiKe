@@ -10,20 +10,40 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 
 final class Ui {
-    static final int WHITE=Color.WHITE, SKY=0xff72c5ff,DEEP=0xff103967,BLUE=0xff176fc0;
-    static int BG,INK,MUTED,ACCENT,TINT,CARD,SOFT,DANGER;
+    static final int WHITE=Color.WHITE;
+    static final String[] THEMES={"晴空蓝","樱花粉","新芽绿","莓果红"};
+    static final int[] SWATCH={0xff248cde,0xffef578d,0xff1cac53,0xffe83e46};
+    static int BG,INK,MUTED,ACCENT,TINT,CARD,SOFT,DANGER,PRIMARY,BRIGHT,DEEP,theme;
     static boolean night;
     static void palette(Context c){
-        night=(c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+        android.content.SharedPreferences p=c.getSharedPreferences("options",0);
+        String mode=p.getString("appearance","深色");
+        boolean systemDark=(c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 ==android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        BG=night?0xff111720:0xfff4f8fd;
-        CARD=night?0xff1d2633:WHITE;
-        INK=night?0xffeff6ff:0xff182943;
-        MUTED=night?0xffaec0d7:0xff50637b;
-        ACCENT=night?SKY:0xff1066b2;
-        TINT=night?0xff163853:0xffe2f2ff;
-        SOFT=night?0xff273346:0xffeaf0f8;
+        night=mode.equals("跟随系统")?systemDark:mode.equals("深色");
+        theme=Math.max(0,Math.min(THEMES.length-1,p.getInt("theme",0)));
+        BG=night?0xff181b21:0xfffbfcfe;
+        CARD=night?0xff252a34:WHITE;
+        INK=night?0xfff6f8fc:0xff202533;
+        MUTED=night?0xffc5cede:0xff596574;
+        SOFT=night?0xff252930:0xffeef1f5;
+        PRIMARY=new int[]{0xff176fc0,0xffc0346b,0xff128144,0xffcf303a}[theme];
+        BRIGHT=new int[]{0xff62bdff,0xffff86af,0xff62df87,0xffff7777}[theme];
+        DEEP=new int[]{0xff173552,0xff492738,0xff173c26,0xff492527}[theme];
+        ACCENT=night?BRIGHT:PRIMARY;
+        TINT=night?DEEP:new int[]{0xffe6f4ff,0xffffeaf2,0xffe5f8e9,0xffffeded}[theme];
         DANGER=night?0xffff9898:0xffb0293a;
+    }
+    static android.graphics.drawable.Drawable glyph(Context c,int res,int tint,int size){
+        android.graphics.drawable.Drawable d=c.getDrawable(res).mutate();
+        d.setBounds(0,0,dp(c,size),dp(c,size));d.setTint(tint);return d;
+    }
+    static ImageButton imageButton(Context c,String name,int res,int tint,Runnable action){
+        ImageButton b=new ImageButton(c);
+        b.setContentDescription(name);b.setTooltipText(name);b.setImageResource(res);b.setColorFilter(tint);
+        b.setScaleType(ImageView.ScaleType.FIT_CENTER);pad(b,12,12);
+        b.setBackgroundResource(android.R.drawable.list_selector_background);
+        b.setOnClickListener(v->action.run());return b;
     }
     static int dp(Context c,int n){return Math.round(c.getResources().getDisplayMetrics().density*n);}
     static void pad(View v,int h,int y){int x=dp(v.getContext(),h),z=dp(v.getContext(),y);v.setPadding(x,z,x,z);}

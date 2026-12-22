@@ -53,6 +53,14 @@ final class Library {
         return result==0?a.compareTo(b):result;
     }
     private static boolean digit(char c){return c>='0' && c<='9';}
+    static String episodeTitle(String name,int number){
+        int dot=name.lastIndexOf('.');
+        String title=dot>0?name.substring(0,dot):name;
+        String prefix=(number<10?"0":"")+number+" ";
+        if(title.startsWith(prefix) && !title.substring(prefix.length()).trim().isEmpty())
+            return title.substring(prefix.length()).trim();
+        return title;
+    }
     static boolean inside(String path,String folder){return folder.isEmpty() || path.startsWith(folder+"/");}
     static List<Node> videos(List<Node> tree){
         List<Node> q=new ArrayList<>();

@@ -30,8 +30,9 @@ public final class MainActivity extends Activity {
     private ScrollView homeScroll;
     private ListView list;
     private FrameLayout playlist;
-    private TextView summary,resume,mode,filterButton,bannerTitle,bannerStatus;
-    private ProgressBar courseBar;
+    private TextView summary,resume,filterButton,bannerTitle,bannerStatus;
+    private ThemeStrip strip;
+    private View courseBar;
     private TextView coursePercent,courseTitle,searchIcon;
     private EditText searchBox;
     private boolean searching;
@@ -85,14 +86,15 @@ public final class MainActivity extends Activity {
             return i;
         });
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
-        top=box(this,false);pad(top,10,5);page.addView(top,new LinearLayout.LayoutParams(-1,dp(this,58)));
+        strip=new ThemeStrip(this);page.addView(strip,new LinearLayout.LayoutParams(-1,-2));
+        top=box(this,false);pad(top,6,3);page.addView(top,new LinearLayout.LayoutParams(-1,dp(this,54)));
         setupBanner();
         panel=new PlayerPanel(this);panel.setVisibility(View.GONE);page.addView(panel,new LinearLayout.LayoutParams(-1,0));
         tab=box(this,false);page.addView(tab);
         homeScroll=new ScrollView(this);home=box(this,true);home.setGravity(Gravity.TOP);pad(home,17,8);
         homeScroll.addView(home);page.addView(homeScroll,new LinearLayout.LayoutParams(-1,0,1));
         list=new ListView(this);list.setDivider(null);list.setAdapter(rows);
-        list.setPadding(dp(this,12),0,dp(this,23),dp(this,36));list.setClipToPadding(false);
+        list.setPadding(dp(this,10),0,dp(this,14),dp(this,36));list.setClipToPadding(false);
         list.setOnItemClickListener((p,v,i,id)->{
             Node item=visible.get(i);
             if(item.folder){
@@ -192,6 +194,7 @@ public final class MainActivity extends Activity {
     private void library(){
         handler.removeCallbacks(match);searching=false;root="";top.removeAllViews();tab.setVisibility(View.GONE);
         playlist.setVisibility(View.GONE);homeScroll.setVisibility(View.VISIBLE);
+        strip.setVisibility(View.GONE);top.setBackgroundColor(BG);
         title("我的课程");top.addView(button(this,"设置",this::settings));
         top.addView(button(this,"＋ 添加目录",this::pick));
         roots=db.roots();showCards();onPlayback();
@@ -280,12 +283,46 @@ public final class MainActivity extends Activity {
         option(s,"全屏亮度与音量手势","gestures");
         s.row("默认倍速    "+rate(prefs.getFloat("speed",1)),()->defaultSpeed(false));
         s.row("长按倍速    "+rate(prefs.getFloat("holdSpeed",2)),()->defaultSpeed(true));
-        s.note("外观  ·  晴空蓝，明暗跟随系统");
+        s.row("外观    "+THEMES[theme]+" · "+prefs.getString("appearance","深色"),this::appearance);
         s.row("隐私与数据",this::privacy);
         s.row("版本更新",updates::settings);
         s.row("关于口袋播放器    "+version(),this::about);
         s.confirm("完成",false,()->{});
         s.show();
+    }
+    private void appearance(){
+        Sheet s=new Sheet(this,"外观");
+        String[] modes={"深色","浅色","跟随系统"};
+        s.note("明暗模式");
+        s.grid(modes,3,Arrays.asList(modes).indexOf(prefs.getString("appearance","深色")),i->{
+            prefs.edit().putString("appearance",modes[i]).apply();
+            recreate();
+        });
+        s.note("主题色");
+        s.grid(THEMES,2,theme,this::selectTheme);
+        CheckBox show=s.check("播放页显示主题切换栏",prefs.getBoolean("showThemes",true));
+        show.setOnCheckedChangeListener((v,checked)->{
+            prefs.edit().putBoolean("showThemes",checked).apply();showStrip();
+        });
+        s.show();
+    }
+    private void showStrip(){
+        strip.setVisibility(!root.isEmpty() && !full && !searching && prefs.getBoolean("showThemes",true)
+                ?View.VISIBLE:View.GONE);
+    }
+    void selectTheme(int value){
+        prefs.edit().putInt("theme",value).apply();
+        palette(this);strip.refresh();panel.recolor();
+        if(root.isEmpty())library();
+        else{tintCourse();stats();rows.notifyDataSetChanged();}
+    }
+    private void tintCourse(){
+        top.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{TINT,BG}));
+        coursePercent.setTextColor(ACCENT);
+        shape(resume,PRIMARY,24);
+        filterButton.setCompoundDrawables(glyph(this,R.drawable.ic_filter,filter.isEmpty()?MUTED:ACCENT,19),null,null,null);
+        courseBar.setBackgroundColor(ACCENT);
     }
     String version(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
@@ -294,7 +331,7 @@ public final class MainActivity extends Activity {
     private void about(){
         Sheet s=new Sheet(this,"口袋播放器  "+version());
         s.note(getString(R.string.credit)+"\n本地视频学习工具，支持分集记忆与离线播放。");
-        s.note("1.4   可选更新提醒 · 下载校验 · 系统安装\n1.3   晴空蓝 · 整课进度 · 实时搜索 · 隐私管理");
+        s.note("1.5   图标播放栏 · 四种主题色 · 紧凑课程目录\n1.4   可选更新提醒 · 下载校验 · 系统安装\n1.3   整课进度 · 实时搜索 · 隐私管理");
         s.row("检查更新",()->updates.check(true));
         s.show();
     }
@@ -366,6 +403,7 @@ public final class MainActivity extends Activity {
                 db.clear(false);e.remove("recentRoot").remove("recentId");
             }else for(String k:prefs.getAll().keySet())if(k.startsWith("query:") || k.startsWith("playingQuery:"))e.remove(k);
             e.apply();
+            if(type==2){recreate();return;}
             if(type==0 && !root.isEmpty())exitSearch();
             else if(type==2 || root.isEmpty())library();else load();
             toast("清除完成");
@@ -428,7 +466,7 @@ public final class MainActivity extends Activity {
         searching=!query.isEmpty();savedIndex=savedOffset=0;
         root=key;collapsed.clear();top.removeAllViews();
         top.addView(icon("‹ 返回",R.drawable.ic_back,this::onBackPressed));
-        courseTitle=title(roots.get(key));
+        courseTitle=title(roots.get(key));courseTitle.setTextSize(16);
         searchBox=new EditText(this);searchBox.setSingleLine(true);searchBox.setTextSize(15);
         searchBox.setTextColor(INK);searchBox.setHintTextColor(MUTED);searchBox.setHint("搜本课，空格分词");
         searchBox.setContentDescription("搜索关键词");shape(searchBox,SOFT,23);pad(searchBox,14,10);
@@ -456,23 +494,26 @@ public final class MainActivity extends Activity {
         top.addView(icon("更多",R.drawable.ic_more,this::more));
         homeScroll.setVisibility(View.GONE);
         playlist.setVisibility(View.VISIBLE);tab.setVisibility(View.VISIBLE);
-        tab.removeAllViews();tab.setOrientation(LinearLayout.VERTICAL);pad(tab,15,1);
-        LinearLayout course=box(this,false);
-        coursePercent=label(this,"",13,ACCENT,true);
-        course.addView(coursePercent);courseBar=meter(0,1);
-        LinearLayout.LayoutParams barParams=new LinearLayout.LayoutParams(0,dp(this,6),1);
-        barParams.leftMargin=dp(this,12);course.addView(courseBar,barParams);pad(course,1,8);tab.addView(course);
-        LinearLayout line=box(this,false);
-        resume=button(this,"开始播放",this::resumeRecent);
-        shape(resume,BLUE,22);resume.setTextColor(WHITE);weight(line,resume);
-        mode=button(this,"看全部",()->{});
-        mode.setText(flat?"看目录":"看全部");
-        mode.setOnClickListener(v->{flat=!flat;mode.setText(flat?"看目录":"看全部");rebuild();locate();});
-        line.addView(mode);
-        filterButton=button(this,"标签筛选",this::chooseFilter);
+        tab.removeAllViews();tab.setOrientation(LinearLayout.VERTICAL);pad(tab,16,11);
+        LinearLayout line=box(this,false),info=box(this,true),heading=box(this,false);
+        heading.addView(label(this,"课程目录",17,INK,true));
+        coursePercent=label(this,"",13,ACCENT,true);pad(coursePercent,7,0);
+        heading.addView(coursePercent);info.addView(heading);
+        summary=label(this,"",12,MUTED,false);pad(summary,0,3);info.addView(summary);
+        weight(line,info);
+        filterButton=icon("标签筛选",R.drawable.ic_filter,this::chooseFilter);
         line.addView(filterButton);
+        resume=button(this,"按序播放",this::resumeRecent);
+        resume.setTextSize(13);pad(resume,13,0);resume.setTextColor(WHITE);
+        resume.setCompoundDrawables(glyph(this,R.drawable.ic_queue,WHITE,17),null,null,null);
+        resume.setCompoundDrawablePadding(dp(this,6));line.addView(resume);
         tab.addView(line);
-        summary=label(this,"",13,MUTED,false);pad(summary,1,7);tab.addView(summary);
+        LinearLayout track=box(this,false);track.setBackgroundColor(SOFT);
+        courseBar=new View(this);
+        track.setWeightSum(1000);
+        track.addView(courseBar,new LinearLayout.LayoutParams(0,-1,0));
+        tab.addView(track,new LinearLayout.LayoutParams(-1,dp(this,2)));
+        tintCourse();
         load();list.setSelection(0);onPlayback();
         if(scan)refresh(root,false);
     }
@@ -483,11 +524,13 @@ public final class MainActivity extends Activity {
     }
     private TextView icon(String desc,int res,Runnable task){
         TextView v=button(this,"",task);v.setContentDescription(desc);
-        android.graphics.drawable.Drawable d=getDrawable(res).mutate();d.setTint(INK);
-        v.setCompoundDrawablesWithIntrinsicBounds(d,null,null,null);pad(v,10,0);return v;
+        v.setCompoundDrawables(glyph(this,res,INK,18),null,null,null);
+        pad(v,13,0);return v;
     }
     private void more(){
         Sheet s=new Sheet(this,roots.get(root));
+        if(active())s.row("定位当前视频",()->{collapsed.clear();rebuild();locate();});
+        if(!filtered())s.row(flat?"看目录":"看全部",()->{flat=!flat;rebuild();locate();});
         s.row("刷新本课",()->refresh(root,false));
         s.row("播放设置",this::settings);
         s.row("重置本课记录",()->reset("",roots.get(root))).setTextColor(DANGER);
@@ -504,13 +547,14 @@ public final class MainActivity extends Activity {
             if(!committed.isEmpty())playing=search(playing,committed);
             service.replaceQueue(root,playing);
         }
-        mode.setVisibility(filtered()?View.GONE:View.VISIBLE);
-        filterButton.setText(filter.isEmpty()?"标签筛选":"切换标签");
+        filterButton.setContentDescription(filter.isEmpty()?"标签筛选":"切换标签");
+        tintCourse();
         rebuild();
         if(active())panel.refresh();
     }
     private boolean filtered(){return !query.isEmpty() || !filter.isEmpty();}
     private void displaySearch(){
+        showStrip();
         courseTitle.setVisibility(searching?View.GONE:View.VISIBLE);
         searchBox.setVisibility(searching?View.VISIBLE:View.GONE);
         searchIcon.setContentDescription(searching?"清除搜索":"搜索");
@@ -519,8 +563,7 @@ public final class MainActivity extends Activity {
             searchIcon.setText("×");searchIcon.setTextSize(23);
         }else{
             searchIcon.setText("");
-            android.graphics.drawable.Drawable d=getDrawable(R.drawable.ic_search).mutate();d.setTint(INK);
-            searchIcon.setCompoundDrawablesWithIntrinsicBounds(d,null,null,null);
+            searchIcon.setCompoundDrawables(glyph(this,R.drawable.ic_search,INK,18),null,null,null);
         }
     }
     private void hideKeyboard(){
@@ -582,7 +625,7 @@ public final class MainActivity extends Activity {
             option.setText(label);option.setMinHeight(dp(this,46));option.setTextSize(14);
             option.setOnCheckedChangeListener((v,checked)->{
                 if(checked)chosen.add(label);else chosen.remove(label);
-                shape(v,checked?BLUE:SOFT,20);v.setTextColor(checked?WHITE:INK);
+                shape(v,checked?PRIMARY:SOFT,20);v.setTextColor(checked?WHITE:INK);
             });
             shape(option,SOFT,20);option.setTextColor(INK);option.setChecked(chosen.contains(label));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
@@ -667,16 +710,19 @@ public final class MainActivity extends Activity {
     private void stats(){
         if(root.isEmpty())return;
         Course c=new Course(tree,history);
-        coursePercent.setText("整课 "+c.percent()+"%    "+c.done+" / "+c.total+" 集");
-        courseBar.setProgress(c.total==0?0:(int)(1000L*c.done/c.total));
-        String prefix=filter.isEmpty()?"":"#"+filter+"   ·   ";
-        summary.setText(root.equals(busy)?"正在扫描目录…":queue.isEmpty()?
-                (filtered()?"没有匹配的视频，请修改关键词或筛选条件":"未找到视频，请检查目录或刷新"):
-                filtered()?prefix+"找到 "+queue.size()+" 集":
-                "已看完 "+c.done+"    在看 "+c.part+"    未看 "+c.remaining());
-        resume.setEnabled(!queue.isEmpty());
-        resume.setText(filtered()?"按序播放":active()?(service.wantsPlay?"定位当前视频":"继续播放"):
-                c.done+c.part==0?"开始播放":"继续学习");
+        coursePercent.setText(c.percent()+"%");
+        coursePercent.setContentDescription("整课 "+c.percent()+"%    "+c.done+" / "+c.total+" 集");
+        LinearLayout.LayoutParams progress=(LinearLayout.LayoutParams)courseBar.getLayoutParams();
+        float amount=c.total==0?0:1000f*c.done/c.total;
+        if(progress.weight!=amount){progress.weight=amount;courseBar.setLayoutParams(progress);}
+        String text="共 "+c.total+" 集 · 已看完 "+c.done+" 集";
+        if(root.equals(busy))text="正在扫描目录…";
+        else if(queue.isEmpty())text=filtered()?"没有匹配的视频":"未找到视频，请检查目录";
+        else if(filtered())text+=(filter.isEmpty()?"\n":"\n#"+filter+" · ")+"找到 "+queue.size()+" 集";
+        summary.setText(text);
+        summary.setContentDescription(text+"，在看 "+c.part+" 集，未看 "+c.remaining()+" 集");
+        resume.setEnabled(!queue.isEmpty());resume.setAlpha(queue.isEmpty()?.5f:1f);
+        resume.setText(!active() && !filtered() && c.done+c.part>0?"继续学习":"按序播放");
     }
     private void reset(String path,String name){
         final String key=root;
@@ -743,7 +789,11 @@ public final class MainActivity extends Activity {
         }else if(switched || (exists && !service.wantsPlay))showCards();
     }
     private void sizePanel(){
-        int height=full?-1:Math.min(dp(this,300),Math.round(getResources().getDisplayMetrics().heightPixels*.36f));
+        android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
+        float ratio=service!=null && service.width>0 && service.height>0?
+                service.height/(float)service.width:9/16f;
+        int videoHeight=Math.max(dp(this,138),Math.round(metrics.widthPixels*ratio));
+        int height=full?-1:Math.min(videoHeight+dp(this,52),Math.round(metrics.heightPixels*.39f));
         if(panel.getLayoutParams().height!=height)panel.setLayoutParams(new LinearLayout.LayoutParams(-1,height));
     }
     public void onConfigurationChanged(Configuration newConfig){super.onConfigurationChanged(newConfig);sizePanel();panel.fit();}
@@ -754,7 +804,7 @@ public final class MainActivity extends Activity {
     }
     void full(boolean on){
         if(!on)panel.restoreBrightness();
-        full=on;
+        full=on;showStrip();
         int visibility=on?View.GONE:View.VISIBLE;
         top.setVisibility(visibility);
         tab.setVisibility(root.isEmpty()?View.GONE:visibility);
@@ -790,19 +840,25 @@ public final class MainActivity extends Activity {
         return (w.done?"已看完":"观看中")+count+"    "+clock(w.position)+" / "+clock(w.duration)+
                 "\n最近 "+date(w.last)+"   累计 "+clock(w.spent);
     }
+    private String compact(Watch w){
+        if(w==null)return "未观看";
+        if(w.last==0)return w.plays>0?"无进度 · 完播 "+w.plays+" 次":"未观看";
+        if(w.done)return "已看完 · "+w.plays+" 次"+(w.start()>0?" · 复习至 "+clock(w.position):"");
+        return "已看 "+clock(w.position);
+    }
     private final BaseAdapter rows=new BaseAdapter(){
         public int getCount(){return visible.size();}
         public Node getItem(int pos){return visible.get(pos);}
         public long getItemId(int pos){return pos;}
         public View getView(int pos,View old,ViewGroup parent){
             Node n=visible.get(pos);
-            LinearLayout wrapper=box(MainActivity.this,true);pad(wrapper,0,3);
+            LinearLayout wrapper=box(MainActivity.this,true);
             int depth=n.path.length()-n.path.replace("/","").length();
             int indent=flat || filtered()?0:dp(MainActivity.this,Math.min(5,depth)*7);
-            wrapper.setPadding(indent,dp(MainActivity.this,3),0,dp(MainActivity.this,3));
+            wrapper.setPadding(indent,dp(MainActivity.this,1),0,dp(MainActivity.this,1));
             boolean selected=active() && n.id.equals(service.current().id);
-            LinearLayout body=box(MainActivity.this,true);pad(body,13,11);
-            shape(body,selected?TINT:n.folder?SOFT:CARD,13);
+            LinearLayout body=box(MainActivity.this,true);pad(body,12,n.folder?4:10);
+            shape(body,selected?TINT:n.folder?SOFT:BG,16);
             wrapper.addView(body,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout line=box(MainActivity.this,false);body.addView(line);
             if(n.folder){
@@ -818,30 +874,49 @@ public final class MainActivity extends Activity {
                 more.setFocusable(false);more.setContentDescription("重置文件夹 "+n.name);line.addView(more);
             }else{
                 Watch w=history.get(n.id);
-                String mark=selected?"▶":w!=null && w.done?"✓":String.valueOf(queue.indexOf(n)+1);
-                TextView num=label(MainActivity.this,mark,13,ACCENT,true);
-                num.setMinWidth(dp(MainActivity.this,32));line.addView(num);
-                TextView name=label(MainActivity.this,n.name,16,selected?ACCENT:INK,true);
-                name.setText(highlight(n.name));name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);weight(line,name);
-                TextView tag=button(MainActivity.this,"标签",()->editTags(n));
-                tag.setMinHeight(dp(MainActivity.this,34));tag.setTextSize(13);
-                tag.setFocusable(false);tag.setContentDescription("编辑标签 "+n.name);
-                line.addView(tag);
+                int number=queue.indexOf(n)+1;
+                TextView num=label(MainActivity.this,selected?"":(number<10?"0":"")+number,
+                        number>999?10:13,MUTED,true);
+                num.setGravity(Gravity.CENTER);shape(num,selected?PRIMARY:SOFT,12);
+                int edge=dp(MainActivity.this,34);
+                if(selected){
+                    int symbol=service.playing()?R.drawable.pause:R.drawable.ic_outline_play;
+                    num.setCompoundDrawables(glyph(MainActivity.this,symbol,WHITE,17),null,null,null);
+                    num.setPadding(dp(MainActivity.this,8),0,0,0);
+                }
+                line.addView(num,new LinearLayout.LayoutParams(edge,edge));
+                LinearLayout info=box(MainActivity.this,true);
+                info.setPadding(dp(MainActivity.this,12),0,dp(MainActivity.this,4),0);
+                weight(line,info);
+                TextView name=label(MainActivity.this,n.name,15,INK,true);
+                name.setText(highlight(query.isEmpty()?episodeTitle(n.name,number):n.name));
+                name.setContentDescription(n.name);name.setMaxLines(2);
+                name.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(name);
+                String parentPath=depth>0?n.path.substring(0,n.path.lastIndexOf('/')):"";
+                String extra=flat || filtered()?parentPath:"";
+                String sub=(extra.isEmpty()?"":extra+" · ")+compact(w);
+                TextView detail=label(MainActivity.this,"",12,selected?ACCENT:MUTED,false);
+                detail.setText(highlight(sub));detail.setPadding(0,dp(MainActivity.this,4),0,0);
+                detail.setMaxLines(2);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                info.addView(detail);
                 if(tags.containsKey(n.id)){
-                    TextView badges=label(MainActivity.this,"#"+String.join("   #",tags.get(n.id)),13,ACCENT,true);
-                    badges.setPadding(0,dp(MainActivity.this,3),0,0);body.addView(badges);
+                    TextView badges=label(MainActivity.this,"#"+String.join("   #",tags.get(n.id)),12,ACCENT,true);
+                    single(badges);info.addView(badges);
                 }
-                if((flat || filtered()) && depth>0){
-                    TextView path=label(MainActivity.this,n.path.substring(0,n.path.lastIndexOf('/')),12,MUTED,false);
-                    path.setText(highlight(path.getText().toString()));single(path);body.addView(path);
+                TextView end=button(MainActivity.this,"",()->editTags(n));
+                end.setContentDescription("编辑标签 "+n.name);end.setFocusable(false);
+                end.setTooltipText("编辑标签");end.setMinHeight(dp(MainActivity.this,44));
+                if(selected){
+                    end.setText(service.ended?"已播完":service.wantsPlay?"播放中":"已暂停");
+                    end.setTextSize(11);pad(end,7,4);shape(end,BG,8);
+                    end.setBackground(new android.graphics.drawable.InsetDrawable(end.getBackground(),
+                            0,dp(MainActivity.this,10),0,dp(MainActivity.this,10)));
+                }else{
+                    int res=w!=null && w.done?R.drawable.ic_check_ring:R.drawable.ic_tag;
+                    end.setCompoundDrawables(glyph(MainActivity.this,res,MUTED,17),null,null,null);
+                    pad(end,12,0);end.setAlpha(w!=null && w.done?1f:.68f);
                 }
-                TextView detail=label(MainActivity.this,details(w),12,w!=null && w.done?ACCENT:MUTED,false);
-                detail.setLineSpacing(dp(MainActivity.this,3),1);detail.setPadding(0,dp(MainActivity.this,5),0,0);
-                body.addView(detail);
-                if(w!=null && w.last>0){
-                    body.addView(space(5));
-                    body.addView(meter(w.position,w.duration),new LinearLayout.LayoutParams(-1,dp(MainActivity.this,5)));
-                }
+                line.addView(end);
             }
             return wrapper;
         }

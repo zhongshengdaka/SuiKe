@@ -1,5 +1,5 @@
 """Verify playback continuity on the 720x1520 emulator during the first 60s clip."""
-from device import shell,time
+from device import shell,time,timeline
 import re
 def pos():
  session=shell("dumpsys media_session").split("cn.study.player/Lessons")[-1]
@@ -7,7 +7,7 @@ def pos():
 def command(cmd):
  shell("cmd media_session dispatch",cmd)
  time.sleep(.45)
-shell("input tap 58 600");time.sleep(1)
+shell("input tap "+timeline(.05));time.sleep(1)
 command("play")
 time.sleep(1)
 shell("input keyevent HOME")

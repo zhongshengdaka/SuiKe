@@ -2,7 +2,7 @@
 import re
 import time
 from controls import state
-from device import labels,shell
+from device import labels,shell,timeline,click
 
 def assert_position(low,high):
     # Exact seeking in a long GOP can complete after input returns.
@@ -21,15 +21,15 @@ def brightness():
 def verify():
     assert "720x1520" in shell("wm size")
     assert state()[0].startswith("PAUSED")
-    shell("input tap 165 582")
+    quarter=timeline(.25)
+    shell("input tap "+quarter)
     assert_position(14000,16000)
-    shell("input swipe 165 582 420 582 1350")
+    shell("input swipe "+quarter+" "+timeline(.77)+" 1350")
     assert_position(45000,48000)
     print("PASS tap 15s and drag to 46s")
-    shell("input tap 641 654")
+    click("全屏")
     time.sleep(1.4)
     if "Got it" in labels():
-        from device import click
         click("Got it")
     shell("input swipe 245 480 245 85 500")
     time.sleep(.4)
@@ -46,7 +46,7 @@ def verify():
     time.sleep(1.5)
     assert brightness() is None
     assert_position(45000,48000)
-    shell("input tap 62 582")
+    shell("input tap "+timeline(.045))
     assert_position(1500,4000)
     print("PASS independent full-screen zones, no accidental play, brightness restored")
 

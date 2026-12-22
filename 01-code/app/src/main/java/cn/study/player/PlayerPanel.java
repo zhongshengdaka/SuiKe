@@ -15,7 +15,10 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     final MainActivity owner;
     final SurfaceView video;
     final LinearLayout tools;
-    final TextView time,rate,expand,title,timer,feedback;
+    final TextView time,rate,title,feedback;
+    private final ImageButton play,previous,next,timer,expand;
+    private final LinearLayout videoActions,controls;
+    private final TextView countdown;
     final Timeline bar;
     private final TextView bubble;
     private final ImageView guide;
@@ -32,7 +35,10 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     private void hideLevel(){level.setVisibility(GONE);}
     private final Runnable hide=this::hideControls;
     private void hideControls(){
-        if(owner.full && owner.service!=null && owner.service.playing())tools.setVisibility(GONE);
+        if(owner.service!=null && owner.service.playing() && !dragging){
+            videoActions.setVisibility(INVISIBLE);
+            if(owner.full)tools.setVisibility(GONE);
+        }
     }
     PlayerPanel(MainActivity a){
         super(a);owner=a;
@@ -42,8 +48,8 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         addView(video,new LayoutParams(-1,-1,Gravity.CENTER));
         guide=new ImageView(a);
         guide.setVisibility(GONE);
-        shape(guide,0x74091519,30);pad(guide,13,13);
-        addView(guide,new LayoutParams(dp(a,58),dp(a,58),Gravity.TOP|Gravity.CENTER_HORIZONTAL));
+        shape(guide,0x65091519,22);pad(guide,10,10);
+        addView(guide,new LayoutParams(dp(a,42),dp(a,42),Gravity.TOP|Gravity.CENTER_HORIZONTAL));
         feedback=label(a,"",14,WHITE,true);
         pad(feedback,14,7);shape(feedback,0xcc172a40,18);
         LayoutParams hint=new LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
@@ -52,13 +58,18 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         pad(level,22,14);shape(level,0xe015344f,18);level.setVisibility(GONE);
         addView(level,new LayoutParams(-2,-2,Gravity.CENTER));
         tools=box(a,true);
-        tools.setClickable(true);
-        tools.setBackgroundColor(0xe0121c2b);
-        pad(tools,6,1);
         addView(tools,new LayoutParams(-1,-2,Gravity.BOTTOM));
-        title=label(a,"",14,WHITE,true);single(title);pad(title,12,4);tools.addView(title);
-        LinearLayout line=box(a,false);
-        time=label(a,"",12,WHITE,false);pad(time,6,0);
+        videoActions=box(a,false);pad(videoActions,5,0);
+        tools.addView(videoActions,new LinearLayout.LayoutParams(-1,dp(a,44)));
+        previous=transport(videoActions,"上一集",R.drawable.ic_previous,()->owner.service.step(-1));
+        shape(previous,0x550c111a,22);
+        title=label(a,"",14,WHITE,true);single(title);pad(title,10,6);weight(videoActions,title);
+        countdown=label(a,"",12,WHITE,true);shape(countdown,0xb3121925,14);pad(countdown,9,5);
+        countdown.setVisibility(GONE);videoActions.addView(countdown);
+        expand=transport(videoActions,"全屏",R.drawable.ic_expand,()->owner.full(!owner.full));
+        shape(expand,0x550c111a,22);
+        time=label(a,"",12,WHITE,false);single(time);pad(time,2,0);
+        time.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         bubble=label(a,"",15,DEEP,true);
         pad(bubble,12,6);shape(bubble,0xffc4e6ff,12);bubble.setVisibility(INVISIBLE);
         addView(bubble,new LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
@@ -70,14 +81,18 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
             }
             public void onStopTrackingTouch(SeekBar s){}
         });
-        weight(line,bar);line.addView(time);tools.addView(line);
-        LinearLayout controls=box(a,false);tools.addView(controls);
-        control(controls,"上一集",()->owner.service.step(-1));
-        control(controls,"下一集",()->owner.service.step(1));
-        rate=control(controls,"1×",this::chooseRate);rate.setContentDescription("倍速");
-        timer=control(controls,"定时",this::chooseSleep);
-        timer.setContentDescription("定时关闭");single(timer);
-        expand=control(controls,"全屏",()->owner.full(!owner.full));
+        tools.addView(bar,new LinearLayout.LayoutParams(-1,dp(a,28)));
+        controls=box(a,false);pad(controls,6,0);
+        controls.setClickable(true);
+        tools.addView(controls,new LinearLayout.LayoutParams(-1,dp(a,46)));
+        play=transport(controls,"播放",R.drawable.play,()->owner.service.toggle());
+        weight(controls,time);
+        rate=button(a,"1×",()->{chooseRate();reveal();});rate.setContentDescription("倍速");
+        rate.setTextSize(15);single(rate);pad(rate,5,0);rate.setCompoundDrawablePadding(dp(a,4));
+        controls.addView(rate);
+        timer=transport(controls,"定时关闭",R.drawable.ic_timer,this::chooseSleep);
+        next=transport(controls,"下一集",R.drawable.ic_next,()->owner.service.step(1));
+        recolor();
         setFocusable(true);
         setOnClickListener(v->{
             Playback s=owner.service;
@@ -85,8 +100,8 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
                 removeCallbacks(dismissGuide);
                 showPause=s.wantsPlay;
                 updateGuide();
-                guide.setAlpha(.45f);
-                guide.animate().alpha(1f).setDuration(140).start();
+                guide.setAlpha(1f);
+                if(!showPause)fadeGuide();
                 if(showPause)postDelayed(dismissGuide,1600);
             }else if(s!=null)s.toggle();
             sideTap=false;
@@ -101,6 +116,17 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
             return true;
         });
     }
+    private ImageButton transport(LinearLayout row,String name,int res,Runnable task){
+        ImageButton b=imageButton(owner,name,res,WHITE,()->{if(owner.service!=null)task.run();reveal();});
+        row.addView(b,new LinearLayout.LayoutParams(dp(owner,44),dp(owner,44)));
+        return b;
+    }
+    void recolor(){
+        play.setColorFilter(BRIGHT);rate.setTextColor(BRIGHT);
+        rate.setCompoundDrawables(glyph(owner,R.drawable.ic_speed,BRIGHT,16),null,null,null);
+        controls.setBackgroundColor(0xff1a1e27);
+        shape(bubble,BRIGHT,12);bubble.setTextColor(0xff101828);bar.invalidate();
+    }
     private void updateGuide(){
         Playback s=owner.service;
         if(s==null || !s.wantsPlay){
@@ -108,12 +134,20 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
             removeCallbacks(dismissGuide);
         }
         boolean visible=s!=null && (!s.wantsPlay || showPause);
+        boolean appeared=visible && guide.getVisibility()!=VISIBLE;
         guide.setVisibility(visible?VISIBLE:GONE);
+        if(appeared || !visible){
+            guide.animate().cancel();guide.setAlpha(1f);
+            if(appeared && !s.wantsPlay)fadeGuide();
+        }
         if(visible)guide.setImageResource(s.wantsPlay?R.drawable.pause:R.drawable.play);
+    }
+    private void fadeGuide(){
+        guide.animate().alpha(.44f).setStartDelay(1050).setDuration(300).start();
     }
     private final class Timeline extends SeekBar {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int inset=dp(owner,16);
+        private final int inset=dp(owner,5);
         private float emphasis;
         private ValueAnimator animation;
         private final Runnable shrink=()->animateThumb(0);
@@ -126,19 +160,20 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         }
         @Override protected void onMeasure(int w,int h){
             super.onMeasure(w,h);
-            setMeasuredDimension(getMeasuredWidth(),dp(owner,36));
+            setMeasuredDimension(getMeasuredWidth(),dp(owner,28));
         }
         private float thumbX(){
             return inset+(getWidth()-2*inset)*(getProgress()/(float)Math.max(1,getMax()));
         }
         @Override protected void onDraw(Canvas canvas){
-            float x=thumbX(),y=getHeight()/2f;
+            float x=thumbX(),y=getHeight()-dp(owner,6);
+            paint.setColor(0xff1a1e27);canvas.drawRect(0,y,getWidth(),getHeight(),paint);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeWidth(dp(owner,3)+emphasis*dp(owner,2));
-            paint.setColor(0xff52667c);canvas.drawLine(inset,y,getWidth()-inset,y,paint);
-            paint.setColor(SKY);canvas.drawLine(inset,y,x,y,paint);
-            paint.setColor(0x4472c5ff);canvas.drawCircle(x,y,dp(owner,6)+dp(owner,11)*emphasis,paint);
-            paint.setColor(WHITE);canvas.drawCircle(x,y,dp(owner,5)+dp(owner,5)*emphasis,paint);
+            paint.setColor(0xff515965);canvas.drawLine(0,y,getWidth(),y,paint);
+            paint.setColor(BRIGHT);canvas.drawLine(0,y,x,y,paint);
+            paint.setColor((BRIGHT&0xffffff)|0x44000000);canvas.drawCircle(x,y,dp(owner,5)+dp(owner,8)*emphasis,paint);
+            paint.setColor(BRIGHT);canvas.drawCircle(x,y,dp(owner,5)+dp(owner,4)*emphasis,paint);
         }
         private void animateThumb(float target){
             if(animation!=null)animation.cancel();
@@ -287,13 +322,10 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         });
         dialog.show();
     }
-    private TextView control(LinearLayout row,String text,Runnable act){
-        TextView b=button(owner,text,()->{act.run();reveal();});
-        pad(b,1,2);b.setTextColor(WHITE);weight(row,b);return b;
-    }
     void reveal(){
-        tools.setVisibility(VISIBLE);removeCallbacks(hide);
-        if(owner.full)postDelayed(hide,4000);
+        tools.setVisibility(VISIBLE);videoActions.setVisibility(VISIBLE);
+        removeCallbacks(hide);
+        if(owner.service!=null && owner.service.wantsPlay)postDelayed(hide,owner.full?4000:2600);
     }
     private void chooseRate(){
         float[] speeds={0.5f,0.75f,1,1.25f,1.5f,1.75f,2};
@@ -312,8 +344,8 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     void fit(){
         Playback s=owner.service;
         if(s==null || s.width<1 || s.height<1 || getWidth()==0 || getHeight()==0)return;
-        int bottom=owner.full?0:tools.getMeasuredHeight();
-        guide.setY((getHeight()-bottom-dp(owner,58))/2f);
+        int bottom=owner.full?0:dp(owner,52);
+        guide.setY((getHeight()-bottom-guide.getLayoutParams().height)/2f);
         float scale=Math.min((float)getWidth()/s.width,(float)Math.max(1,getHeight()-bottom)/s.height);
         int w=Math.round(scale*s.width),h=Math.round(scale*s.height);
         LayoutParams params=(LayoutParams)video.getLayoutParams();
@@ -327,14 +359,25 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     void refresh(){
         Playback s=owner.service;
         if(s==null || s.current()==null)return;
-        title.setText((s.index+1)+" / "+s.queue.size()+"   "+s.current().name);
+        String current=(s.index+1)+" / "+s.queue.size()+"   "+s.current().name;
+        title.setText(owner.full?current:"");title.setContentDescription(current);
+        title.setBackgroundColor(owner.full?0x900b121c:Color.TRANSPARENT);
+        previous.setVisibility(s.index>0?VISIBLE:INVISIBLE);
+        next.setEnabled(s.index+1<s.queue.size());next.setAlpha(next.isEnabled()?1f:.4f);
+        boolean changed=play.isSelected()!=s.wantsPlay;
+        play.setSelected(s.wantsPlay);
+        String action=s.wantsPlay?"暂停":s.ended?"重播":"播放";
+        play.setImageResource(s.wantsPlay?R.drawable.pause:R.drawable.play);
+        play.setContentDescription(action);play.setTooltipText(action);
         setContentDescription(s.wantsPlay?"点击画面中间暂停，长按加速":"点击画面中间播放，长按加速");
         updateGuide();
         feedback.setText(s.boosting()?"长按加速  "+rate(s.effectiveSpeed()):"播放完毕 · 点击中间重播");
         feedback.setVisibility(s.boosting() || s.ended?VISIBLE:GONE);
-        if(!s.wantsPlay)reveal();
+        if(!s.wantsPlay || changed)reveal();
         rate.setText(rate(s.effectiveSpeed()));
-        expand.setText(owner.full?"退出全屏":"全屏");
+        expand.setImageResource(owner.full?R.drawable.ic_shrink:R.drawable.ic_expand);
+        expand.setContentDescription(owner.full?"退出全屏":"全屏");
+        expand.setTooltipText(expand.getContentDescription());
         setKeepScreenOn(s.playing());
         fit();progress();
     }
@@ -342,9 +385,10 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         Playback s=owner.service;
         if(s==null)return;
         long left=s.sleepRemaining();
-        timer.setText(left>0?clock(left+999):"定时");
-        timer.setTextColor(left>0?SKY:WHITE);
-        timer.setTextSize(left>=3600000?11:14);
+        timer.setColorFilter(left>0?BRIGHT:WHITE);
+        countdown.setVisibility(left>0?VISIBLE:GONE);
+        if(left>0)countdown.setText(clock(left+999));
+        timer.setTooltipText(left>0?"定时剩余 "+clock(left+999):"定时关闭");
         if(dragging || !s.ready)return;
         int pos=s.position(),total=s.duration();
         bar.setMax(total);bar.setProgress(pos);

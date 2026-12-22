@@ -1,7 +1,7 @@
 """Regression checks for the dedicated 720x1520 emulator, first 60s video paused at 1.5x."""
 import re
 import subprocess
-from device import ADB, SERIAL, shell, labels, click, time
+from device import ADB, SERIAL, shell, labels, click, time, timeline
 
 def state():
     record = shell("dumpsys media_session").split("cn.study.player/Lessons")[-1]
@@ -13,7 +13,7 @@ def toggle():
 
 def gesture():
     items=labels()
-    assert "暂停" not in items and "播放" not in items and "定时" in items,items
+    assert "播放" in items and "定时关闭" in items,items
     toggle()
     assert state()[0].startswith("PLAYING"),state()
     with subprocess.Popen([ADB,"-s",SERIAL,"shell","input swipe 355 320 355 320 2800"]) as p:
@@ -33,11 +33,11 @@ def banner():
     assert "2.mp4" in items and "打开播放列表  ›" in items,items
     click("返回播放列表")
     items=labels()
-    assert "全屏" in items and "定时" in items,items
+    assert "全屏" in items and "定时关闭" in items,items
     print("PASS banner opens original queue")
 
 def custom():
-    click("定时")
+    click("定时关闭")
     click("自定义时间")
     click("秒数")
     shell("input text 12")
@@ -49,7 +49,7 @@ def custom():
     shell("am start -n cn.study.player/.MainActivity")
     time.sleep(.8)
     items=labels()
-    assert "全屏" not in items and any("最近" in s for s in items),items
+    assert "全屏" not in items and any("已看 " in s for s in items),items
     print("PASS custom timer stops background service and saves progress")
 
 def tags():
@@ -77,7 +77,7 @@ def filtered():
     time.sleep(.5)
     items=labels()
     assert "1 / 2   2.mp4" in items,items
-    shell("input tap 512 582")
+    shell("input tap "+timeline(.96))
     deadline=time.monotonic()+6
     while time.monotonic()<deadline and int(state()[1])<55000:
         time.sleep(.25)

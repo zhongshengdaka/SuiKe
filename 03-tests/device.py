@@ -13,7 +13,23 @@ def ui():
     assert "dumped to" in result.lower(), result
     return ET.fromstring(shell("cat","/data/local/tmp/lesson-ui.xml"))
 def labels():
-    return [x.get("text") for x in ui().iter() if x.get("text")]
+    result = []
+    for node in ui().iter("node"):
+        text, desc = node.get("text"), node.get("content-desc")
+        if text:
+            result.append(text)
+        if desc and desc != text and (not text or desc.endswith(".mp4")):
+            result.append(desc)
+    return result
+
+
+def timeline(fraction):
+    import re
+    node = next(n for n in ui().iter() if n.get("content-desc") == "播放进度")
+    l,t,r,b = map(int,re.findall(r"\d+",node.get("bounds")))
+    inset = 9  # 5dp, 300 dpi
+    return f"{round(l+inset+(r-l-2*inset)*fraction)} {(t+b)//2}"
+
 def click(text,occurrence=0):
     import re
     for v in ui().iter():
@@ -40,7 +56,7 @@ def check_watch():
     time.sleep(4)
     shell("input tap 350 325")
     time.sleep(1)
-    assert any("最近" in s and "累计" in s for s in labels())
+    assert any("已看 " in s for s in labels())
     click("倍速")
     click("1.5×")
     click("全屏")

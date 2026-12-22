@@ -63,6 +63,10 @@ public class CoreTest {
         assert new Course(Collections.emptyList(),records).percent()==0;
         assert new Course(q.subList(0,1),records).percent()==100;
         assert course.percent()==16 && search(q,"中文").size()==1;
+        assert episodeTitle("01 Excuse me!.mp4",1).equals("Excuse me!");
+        assert episodeTitle("02 新概念 第1课.MP4",1).equals("02 新概念 第1课");
+        assert episodeTitle("2.mp4",2).equals("2");
+        assert episodeTitle("01.part.2.mp4",1).equals("01.part.2");
         assert matchesAll("第3课/问候 HELLO.mp4",keywords(" hello　 问候 "));
         System.out.println("PASS course-level progress, repeat views, partial and empty folders");
         System.out.println("PASS completion count, tap zones, all-keyword path search");

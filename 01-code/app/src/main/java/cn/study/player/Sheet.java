@@ -81,7 +81,7 @@ final class Sheet extends Dialog {
         v.setMinHeight(dp(activity,52));content.addView(v,new LinearLayout.LayoutParams(-1,-2));return v;
     }
     TextView primary(String title,boolean danger,Runnable task){
-        TextView v=button(activity,title,task);shape(v,danger?0xffb72c3b:BLUE,18);v.setTextColor(WHITE);
+        TextView v=button(activity,title,task);shape(v,danger?0xffb72c3b:PRIMARY,18);v.setTextColor(WHITE);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(activity,12),0,dp(activity,6));
         frame.addView(v,p);return v;
     }
@@ -96,7 +96,7 @@ final class Sheet extends Dialog {
                 final int k=j;
                 TextView v=button(activity,k<names.length?names[k]:"",()->{dismiss();action.select(k);});
                 if(k>=names.length)v.setVisibility(View.INVISIBLE);
-                shape(v,k==selected?BLUE:SOFT,14);pad(v,5,7);
+                shape(v,k==selected?PRIMARY:SOFT,14);pad(v,5,7);
                 v.setTextColor(k==selected?WHITE:INK);v.setSelected(k==selected);
                 LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
                 int g=dp(activity,4);p.setMargins(g,g,g,g);line.addView(v,p);
