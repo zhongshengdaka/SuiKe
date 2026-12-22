@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     private String root="",busy="",lastId="";
     private Store db;
     private SharedPreferences prefs;
+    private Updates updates;
     private LinearLayout page,top,tab,home,banner;
     private ScrollView homeScroll;
     private ListView list;
@@ -65,6 +66,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         palette(this);
         db=Store.get(this);prefs=getSharedPreferences("options",0);
+        updates=new Updates(this,prefs);
         applySystemTheme();
         initial=state==null;
         page=box(this,true);page.setGravity(Gravity.TOP);page.setBackgroundColor(BG);
@@ -127,6 +129,10 @@ public final class MainActivity extends Activity {
     }
     public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("root",root);}
     public void onStart(){super.onStart();foreground=true;handler.post(tick);onPlayback();}
+    @Override public void onResume(){
+        super.onResume();
+        updates.resume();
+    }
     public void onStop(){
         foreground=false;handler.removeCallbacks(tick);
         panel.endHold();
@@ -134,6 +140,7 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
     public void onDestroy(){
+        updates.close();
         handler.removeCallbacksAndMessages(null);
         if(service!=null){service.changed=null;service.attach(null);}
         unbindService(connection);super.onDestroy();
@@ -275,6 +282,7 @@ public final class MainActivity extends Activity {
         s.row("长按倍速    "+rate(prefs.getFloat("holdSpeed",2)),()->defaultSpeed(true));
         s.note("外观  ·  晴空蓝，明暗跟随系统");
         s.row("隐私与数据",this::privacy);
+        s.row("版本更新",updates::settings);
         s.row("关于口袋播放器    "+version(),this::about);
         s.confirm("完成",false,()->{});
         s.show();
@@ -286,7 +294,8 @@ public final class MainActivity extends Activity {
     private void about(){
         Sheet s=new Sheet(this,"口袋播放器  "+version());
         s.note(getString(R.string.credit)+"\n本地视频学习工具，支持分集记忆与离线播放。");
-        s.note("1.3   晴空蓝 · 整课进度 · 实时搜索 · 隐私管理");
+        s.note("1.4   可选更新提醒 · 下载校验 · 系统安装\n1.3   晴空蓝 · 整课进度 · 实时搜索 · 隐私管理");
+        s.row("检查更新",()->updates.check(true));
         s.show();
     }
     private void option(Sheet s,String name,String key){
@@ -322,6 +331,7 @@ public final class MainActivity extends Activity {
             policy.note("终生打卡出品 · 本应用不含广告、账号或第三方统计。仅在你选择文件夹后读取其中的视频和目录名称，用于排序、检索与播放。");
             policy.note("目录索引、断点、完播次数、标签和搜索条件保存在本机，直至你清除或卸载。移出课程默认保留记录，可选择一并清除。");
             policy.note("前台媒体服务与唤醒锁用于后台和锁屏播放。可在设置中关闭后台播放。应用不修改原始视频。");
+            policy.note("手动检查或开启自动检查后，应用通过 HTTPS 访问 GitHub 及其下载服务，对方可见 IP 地址等连接信息。不会上传课程名称、目录、视频或学习记录。安装更新时才申请安装来源授权，可在系统设置中撤销。");
             policy.show();
         });
         s.row("清除全部本地数据",()->clearLocal(2)).setTextColor(DANGER);
@@ -348,6 +358,7 @@ public final class MainActivity extends Activity {
             if(type>0 && service!=null)service.stopPlayback();
             SharedPreferences.Editor e=prefs.edit();
             if(type==2){
+                updates.clear();
                 for(UriPermission p:getContentResolver().getPersistedUriPermissions())revoke(p.getUri().toString());
                 db.clear(true);e.clear();
                 if(service!=null){service.speed=1;service.setVolume(100);}

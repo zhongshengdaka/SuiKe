@@ -45,7 +45,14 @@ public class StoreTest extends Instrumentation {
             if(!db.tags(a).get(n.id).equals(Collections.singleton("例题")))throw new AssertionError("tag removal");
             db.setTags(a,n.id,Collections.emptySet());
             if(!db.tags(a).isEmpty())throw new AssertionError("tags not cleared");
-            result.putString("result","PASS move, refresh, reset by current path, root isolation, tags");
+            android.content.Context app=getTargetContext();
+            android.content.pm.PackageInfo installed=app.getPackageManager().getPackageInfo(app.getPackageName(),0);
+            java.io.File apk=new java.io.File(app.getApplicationInfo().sourceDir);
+            if(!UpdateFile.valid(app,apk,installed.versionCode,installed.versionName) ||
+                    UpdateFile.valid(app,apk,installed.versionCode+1,installed.versionName) ||
+                    UpdateFile.valid(app,new java.io.File(getContext().getApplicationInfo().sourceDir),
+                            installed.versionCode,installed.versionName))throw new AssertionError("APK identity");
+            result.putString("result","PASS move, refresh, reset by current path, root isolation, tags, APK identity");
         }catch(Throwable e){result.putString("result","FAIL "+e);}
         finally {db.reset(a,"",true,true,true);db.reset(b,"",true,true,true);db.forget(a);}
         finish(Activity.RESULT_OK,result);
