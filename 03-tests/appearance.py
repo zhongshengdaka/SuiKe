@@ -46,6 +46,7 @@ def verify():
         assert all("切换栏" not in n.get("text") for n in nodes)
         click(choice)
         previous = choice
+        click("返回上一级")
         inspect()
     print("PASS theme selection in settings only, playback remains paused")
     shell("input keyevent BACK")
@@ -57,6 +58,7 @@ def verify():
         assert any(n.get("text")=="晴空蓝" and n.get("selected")=="true" for n in ui().iter("node"))
         click(mode)
         time.sleep(.7)
+        click("返回上一级")
     click("返回播放列表")
     inspect()
     print("PASS appearance modes preserve library and current lesson")

@@ -37,8 +37,10 @@ final class Updates {
         sw.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("updateAuto",on).apply());
         s.content.addView(sw,new LinearLayout.LayoutParams(-1,-2));
         s.note("开启后，打开应用时每天最多自动检查一次。仅连接 GitHub 获取版本信息，下载与安装均需你确认。");
-        s.row("更新日志",()->{
+        s.childRow("更新日志",()->{
             Sheet log=new Sheet(owner,"更新日志");
+            log.note("1.5.3   设置改为独立页面，可从子菜单逐层返回。");
+            log.note("1.5.3   全屏顶部新增返回箭头和标题栏，上一集、退出全屏移到底部。已看完的分集使用主题色圆底白勾。");
             log.note("1.5.2   修复暂停时切换全屏和小屏后画面缩小、偏移或被截断的问题。");
             log.note("1.5.1   四款配色统一移到设置中的「主题与外观」，播放页腾出更多空间显示课程。");
             log.note("1.5.0   图标控制条，四款主题配色，精简课程目录与播放状态。");

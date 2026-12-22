@@ -35,12 +35,15 @@ final class Ui {
         DANGER=night?0xffff9898:0xffb0293a;
     }
     static android.graphics.drawable.Drawable themeDot(Context c,int index,boolean selected){
+        return colorDot(c,SWATCH[index],selected,22);
+    }
+    static android.graphics.drawable.Drawable colorDot(Context c,int color,boolean checked,int size){
         GradientDrawable dot=new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);dot.setColor(SWATCH[index]);
+        dot.setShape(GradientDrawable.OVAL);dot.setColor(color);
         android.graphics.drawable.Drawable mark=dot;
-        if(selected)mark=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
-                dot,glyph(c,R.drawable.ic_tick,WHITE,22)});
-        mark.setBounds(0,0,dp(c,22),dp(c,22));
+        if(checked)mark=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                dot,glyph(c,R.drawable.ic_tick,WHITE,size)});
+        mark.setBounds(0,0,dp(c,size),dp(c,size));
         return mark;
     }
     static android.graphics.drawable.Drawable glyph(Context c,int res,int tint,int size){

@@ -76,7 +76,10 @@ final class Sheet extends Dialog {
         content.addView(v);
     }
     TextView row(String text,Runnable task){
-        TextView v=button(activity,text,()->{dismiss();task.run();});
+        return childRow(text,()->{dismiss();task.run();});
+    }
+    TextView childRow(String text,Runnable task){
+        TextView v=button(activity,text,task);
         v.setGravity(Gravity.CENTER_VERTICAL);v.setTextColor(INK);v.setTextSize(16);pad(v,4,8);
         v.setMinHeight(dp(activity,52));content.addView(v,new LinearLayout.LayoutParams(-1,-2));return v;
     }

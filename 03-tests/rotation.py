@@ -25,7 +25,7 @@ def check_frame(full):
     # Check the rendered bars, including both edges, above the transport overlay.
     left, _, right, height = expected
     top = 0 if full else 146
-    for y in (top+40, top+height//2, top+height*2//3):
+    for y in (top+100, top+height//2, top+height*2//3):
         colors = [image.getpixel((x, y))[:3] for x in range(left+8, right-8, 10)]
         assert sum(max(c)-min(c)>75 for c in colors) > len(colors)*.7, (y, colors[:4])
         if full:
@@ -42,8 +42,10 @@ def repeat(playing, count):
                     shell("input tap 100 310")  # reveal controls without toggling
                     time.sleep(.2)
                 shell("input tap 670 470")
-            elif i%2:
-                shell("input tap 1470 540")
+            elif i%3 == 1:
+                shell("input tap 1395 675")  # bottom exit, one button in from the edge
+            elif i%3 == 2:
+                shell("input tap 51 41")  # top back arrow
             else:
                 shell("input keyevent BACK")
             time.sleep(1.35)

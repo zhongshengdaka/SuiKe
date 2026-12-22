@@ -4,6 +4,7 @@ package cn.study.player;
 import android.animation.ValueAnimator;
 
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.*;
@@ -17,7 +18,8 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     private int sourceWidth,sourceHeight;
     final LinearLayout tools;
     final TextView time,rate,title,feedback;
-    private final ImageButton play,previous,next,timer,expand;
+    private final ImageButton play,previous,next,timer,expand,back,fullPrevious,shrink;
+    private static final int BUTTON_DP=44;
     private final LinearLayout videoActions,controls;
     private final TextView countdown;
     final Timeline bar;
@@ -60,14 +62,16 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         addView(level,new LayoutParams(-2,-2,Gravity.CENTER));
         tools=box(a,true);
         addView(tools,new LayoutParams(-1,-2,Gravity.BOTTOM));
-        videoActions=box(a,false);pad(videoActions,5,0);
-        tools.addView(videoActions,new LinearLayout.LayoutParams(-1,dp(a,44)));
+        videoActions=box(a,false);
+        addView(videoActions,new LayoutParams(-1,dp(a,BUTTON_DP)));
+        back=transport(videoActions,"返回",R.drawable.ic_back,()->owner.full(false));
         previous=transport(videoActions,"上一集",R.drawable.ic_previous,()->owner.service.step(-1));
         shape(previous,0x550c111a,22);
         title=label(a,"",14,WHITE,true);single(title);pad(title,10,6);weight(videoActions,title);
+        title.setShadowLayer(dp(a,2),0,dp(a,1),0xb0000000);
         countdown=label(a,"",12,WHITE,true);shape(countdown,0xb3121925,14);pad(countdown,9,5);
         countdown.setVisibility(GONE);videoActions.addView(countdown);
-        expand=transport(videoActions,"全屏",R.drawable.ic_expand,()->owner.full(!owner.full));
+        expand=transport(videoActions,"全屏",R.drawable.ic_expand,()->owner.full(true));
         shape(expand,0x550c111a,22);
         time=label(a,"",12,WHITE,false);single(time);pad(time,2,0);
         time.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -83,16 +87,19 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
             public void onStopTrackingTouch(SeekBar s){}
         });
         tools.addView(bar,new LinearLayout.LayoutParams(-1,dp(a,28)));
-        controls=box(a,false);pad(controls,6,0);
+        controls=box(a,false);
         controls.setClickable(true);
         tools.addView(controls,new LinearLayout.LayoutParams(-1,dp(a,46)));
         play=transport(controls,"播放",R.drawable.play,()->owner.service.toggle());
         weight(controls,time);
+        fullPrevious=transport(controls,"上一集",R.drawable.ic_previous,()->owner.service.step(-1));
         rate=button(a,"1×",()->{chooseRate();reveal();});rate.setContentDescription("倍速");
         rate.setTextSize(15);single(rate);pad(rate,5,0);rate.setCompoundDrawablePadding(dp(a,4));
-        controls.addView(rate);
+        controls.addView(rate,new LinearLayout.LayoutParams(-2,dp(a,BUTTON_DP)));
         timer=transport(controls,"定时关闭",R.drawable.ic_timer,this::chooseSleep);
         next=transport(controls,"下一集",R.drawable.ic_next,()->owner.service.step(1));
+        shrink=transport(controls,"退出全屏",R.drawable.ic_shrink,()->owner.full(false));
+        layoutControls();
         recolor();
         setFocusable(true);
         setOnClickListener(v->{
@@ -119,8 +126,40 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     }
     private ImageButton transport(LinearLayout row,String name,int res,Runnable task){
         ImageButton b=imageButton(owner,name,res,WHITE,()->{if(owner.service!=null)task.run();reveal();});
-        row.addView(b,new LinearLayout.LayoutParams(dp(owner,44),dp(owner,44)));
+        row.addView(b,new LinearLayout.LayoutParams(dp(owner,BUTTON_DP),dp(owner,BUTTON_DP)));
         return b;
+    }
+    void layoutControls(){
+        boolean full=owner.full;
+        int landscape=full?VISIBLE:GONE;
+        back.setVisibility(landscape);
+        fullPrevious.setVisibility(landscape);
+        shrink.setVisibility(landscape);
+        expand.setVisibility(full?GONE:VISIBLE);
+        LayoutParams actions=(LayoutParams)videoActions.getLayoutParams();
+        actions.gravity=full?Gravity.TOP:Gravity.BOTTOM;
+        actions.bottomMargin=full?0:bar.getLayoutParams().height+controls.getLayoutParams().height;
+        videoActions.setLayoutParams(actions);
+        videoActions.setBackground(full?new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xc0080c13,0x99080c13,0x00080c13}):null);
+        LayoutParams hint=(LayoutParams)feedback.getLayoutParams();
+        hint.topMargin=dp(owner,12+(full?BUTTON_DP:0));
+        feedback.setLayoutParams(hint);
+        padControls(getRootWindowInsets());
+    }
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets){
+        padControls(insets);
+        return super.onApplyWindowInsets(insets);
+    }
+    private void padControls(WindowInsets insets){
+        int left=0,right=0;
+        if(owner.full && android.os.Build.VERSION.SDK_INT>=28 && insets!=null && insets.getDisplayCutout()!=null){
+            left=insets.getDisplayCutout().getSafeInsetLeft();
+            right=insets.getDisplayCutout().getSafeInsetRight();
+        }
+        int edge=dp(owner,5);
+        videoActions.setPadding(left+edge,0,right+edge,0);
+        controls.setPadding(left+dp(owner,6),0,owner.full?Math.max(right,dp(owner,BUTTON_DP)):dp(owner,6),0);
     }
     void recolor(){
         play.setColorFilter(BRIGHT);rate.setTextColor(BRIGHT);
@@ -363,8 +402,8 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         if(s==null || s.current()==null)return;
         String current=(s.index+1)+" / "+s.queue.size()+"   "+s.current().name;
         title.setText(owner.full?current:"");title.setContentDescription(current);
-        title.setBackgroundColor(owner.full?0x900b121c:Color.TRANSPARENT);
-        previous.setVisibility(s.index>0?VISIBLE:INVISIBLE);
+        previous.setVisibility(owner.full?GONE:s.index>0?VISIBLE:INVISIBLE);
+        fullPrevious.setEnabled(s.index>0);fullPrevious.setAlpha(s.index>0?1f:.4f);
         next.setEnabled(s.index+1<s.queue.size());next.setAlpha(next.isEnabled()?1f:.4f);
         boolean changed=play.isSelected()!=s.wantsPlay;
         play.setSelected(s.wantsPlay);
@@ -377,9 +416,6 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         feedback.setVisibility(s.boosting() || s.ended?VISIBLE:GONE);
         if(!s.wantsPlay || changed)reveal();
         rate.setText(rate(s.effectiveSpeed()));
-        expand.setImageResource(owner.full?R.drawable.ic_shrink:R.drawable.ic_expand);
-        expand.setContentDescription(owner.full?"退出全屏":"全屏");
-        expand.setTooltipText(expand.getContentDescription());
         setKeepScreenOn(s.playing());
         if(sourceWidth!=s.width || sourceHeight!=s.height){
             sourceWidth=s.width;sourceHeight=s.height;

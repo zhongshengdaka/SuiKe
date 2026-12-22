@@ -29,7 +29,9 @@ public final class MainActivity extends Activity {
     private LinearLayout page,top,tab,home,banner;
     private ScrollView homeScroll;
     private ListView list;
-    private FrameLayout playlist;
+    private FrameLayout playlist,screens;
+    private SettingsPage settingsPage;
+    private int returnHomeY;
     private TextView summary,resume,filterButton,bannerTitle,bannerStatus;
     private View courseBar;
     private TextView coursePercent,courseTitle,searchIcon;
@@ -119,17 +121,34 @@ public final class MainActivity extends Activity {
         playlist.addView(list,new FrameLayout.LayoutParams(-1,-1));
         playlist.addView(new PlaylistRail(this,list),new FrameLayout.LayoutParams(dp(this,24),-1,Gravity.END));
         page.addView(playlist,new LinearLayout.LayoutParams(-1,0,1));
-        setContentView(page);
+        screens=new FrameLayout(this);
+        screens.addView(page);
+        setContentView(screens);
         roots=db.roots();
         String saved=state==null?"":state.getString("root","");
         if(roots.containsKey(saved))open(saved,true);else library();
+        if(state!=null && state.containsKey("settingsScroll")){
+            settings(state.getInt("settingsScroll"));
+            if(root.isEmpty())returnHomeY=state.getInt("homeScroll");
+            else list.setSelectionFromTop(state.getInt("listIndex"),state.getInt("listTop"));
+        }
         bindService(new Intent(this,Playback.class),connection,BIND_AUTO_CREATE);
     }
     public void onNewIntent(Intent i){
         super.onNewIntent(i);
-        if("show".equals(i.getAction()) && service!=null && service.current()!=null)open(service.root,false);
+        if("show".equals(i.getAction()) && service!=null && service.current()!=null){
+            closeSettings();open(service.root,false);
+        }
     }
-    public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("root",root);}
+    public void onSaveInstanceState(Bundle b){
+        super.onSaveInstanceState(b);b.putString("root",root);
+        if(settingsPage!=null){
+            b.putInt("settingsScroll",settingsPage.scroll.getScrollY());
+            b.putInt("homeScroll",returnHomeY);
+            b.putInt("listIndex",list.getFirstVisiblePosition());
+            b.putInt("listTop",list.getChildCount()>0?list.getChildAt(0).getTop():0);
+        }
+    }
     public void onStart(){super.onStart();foreground=true;handler.post(tick);onPlayback();}
     @Override public void onResume(){
         super.onResume();
@@ -275,21 +294,40 @@ public final class MainActivity extends Activity {
         e.apply();
     }
     private void settings(){
-        Sheet s=new Sheet(this,"设置");
-        TextView appearanceRow=s.row("主题与外观",this::appearance);
-        appearanceRow.setCompoundDrawables(null,null,themeDot(this,theme,false),null);
-        s.note("播放与手势");
-        option(s,"自动连播下一集","auto");
-        option(s,"后台与锁屏播放","background");
-        option(s,"启动时续播上次视频","resume");
-        option(s,"全屏亮度与音量手势","gestures");
-        s.row("默认倍速    "+rate(prefs.getFloat("speed",1)),()->defaultSpeed(false));
-        s.row("长按倍速    "+rate(prefs.getFloat("holdSpeed",2)),()->defaultSpeed(true));
-        s.row("隐私与数据",this::privacy);
-        s.row("版本更新",updates::settings);
-        s.row("关于口袋播放器    "+version(),this::about);
-        s.confirm("完成",false,()->{});
-        s.show();
+        settings(settingsPage==null?0:settingsPage.scroll.getScrollY());
+    }
+    private void settings(int scrollY){
+        if(settingsPage!=null)screens.removeView(settingsPage);
+        else{
+            if(searching)hideKeyboard();
+            returnHomeY=homeScroll.getScrollY();
+            page.setVisibility(View.GONE);
+        }
+        SettingsPage s=new SettingsPage(this,this::closeSettings);
+        settingsPage=s;
+        s.section(null);
+        s.row("主题与外观",THEMES[theme]+" · "+prefs.getString("appearance","深色"),this::appearance);
+        s.section("播放与手势");
+        s.option("自动连播下一集","auto",prefs);
+        s.option("后台与锁屏播放","background",prefs);
+        s.option("启动时续播上次视频","resume",prefs);
+        s.option("全屏亮度与音量手势","gestures",prefs);
+        s.row("默认倍速",rate(prefs.getFloat("speed",1)),()->defaultSpeed(false));
+        s.row("长按倍速",rate(prefs.getFloat("holdSpeed",2)),()->defaultSpeed(true));
+        s.section("数据与应用");
+        s.row("隐私与数据","",this::privacy);
+        s.row("版本更新",version(),updates::settings);
+        s.row("关于口袋播放器","",this::about);
+        screens.addView(s);
+        s.requestApplyInsets();
+        if(scrollY>0)s.scroll.post(()->s.scroll.scrollTo(0,scrollY));
+    }
+    private void closeSettings(){
+        if(settingsPage==null)return;
+        screens.removeView(settingsPage);settingsPage=null;
+        page.setVisibility(View.VISIBLE);
+        if(root.isEmpty())homeScroll.post(()->homeScroll.scrollTo(0,returnHomeY));
+        page.requestApplyInsets();
     }
     private void appearance(){
         Sheet s=new Sheet(this,"主题与外观");
@@ -309,6 +347,7 @@ public final class MainActivity extends Activity {
         shape(banner,DEEP,15);bannerStatus.setTextColor(BRIGHT);
         if(root.isEmpty())library();
         else{tintCourse();stats();rows.notifyDataSetChanged();}
+        if(settingsPage!=null)settings();
     }
     private void tintCourse(){
         top.setBackground(new android.graphics.drawable.GradientDrawable(
@@ -329,12 +368,6 @@ public final class MainActivity extends Activity {
         s.row("检查更新",()->updates.check(true));
         s.show();
     }
-    private void option(Sheet s,String name,String key){
-        Switch sw=new Switch(this);sw.setText(name);sw.setTextColor(INK);sw.setTextSize(16);
-        sw.setMinHeight(dp(this,50));sw.setChecked(prefs.getBoolean(key,true));
-        sw.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean(key,on).apply());
-        s.content.addView(sw,new LinearLayout.LayoutParams(-1,-2));
-    }
     boolean gestures(){return prefs.getBoolean("gestures",true);}
     private void defaultSpeed(boolean hold){
         String key=hold?"holdSpeed":"speed";
@@ -354,10 +387,10 @@ public final class MainActivity extends Activity {
     private void privacy(){
         Sheet s=new Sheet(this,"隐私与数据");
         s.note("只有你在系统选择器中授权后，应用才读取目录。撤销授权可从下方目录移出课程。");
-        s.row("已授权的文件夹",this::grants);
-        s.row("清除搜索记录",()->clearLocal(0));
-        s.row("清除所有课程的播放进度和次数",()->clearLocal(1));
-        s.row("隐私政策与权限说明",()->{
+        s.childRow("已授权的文件夹",()->grants(s));
+        s.childRow("清除搜索记录",()->clearLocal(s,0));
+        s.childRow("清除所有课程的播放进度和次数",()->clearLocal(s,1));
+        s.childRow("隐私政策与权限说明",()->{
             Sheet policy=new Sheet(this,"隐私政策与权限说明");
             policy.note("终生打卡出品 · 本应用不含广告、账号或第三方统计。仅在你选择文件夹后读取其中的视频和目录名称，用于排序、检索与播放。");
             policy.note("目录索引、断点、完播次数、标签和搜索条件保存在本机，直至你清除或卸载。移出课程默认保留记录，可选择一并清除。");
@@ -365,27 +398,28 @@ public final class MainActivity extends Activity {
             policy.note("手动检查或开启自动检查后，应用通过 HTTPS 访问 GitHub 及其下载服务，对方可见 IP 地址等连接信息。不会上传课程名称、目录、视频或学习记录。安装更新时才申请安装来源授权，可在系统设置中撤销。");
             policy.show();
         });
-        s.row("清除全部本地数据",()->clearLocal(2)).setTextColor(DANGER);
+        s.childRow("清除全部本地数据",()->clearLocal(s,2)).setTextColor(DANGER);
         s.show();
     }
-    private void grants(){
+    private void grants(Sheet parent){
         Sheet s=new Sheet(this,"已授权的文件夹");
         List<UriPermission> permissions=getContentResolver().getPersistedUriPermissions();
         if(permissions.isEmpty())s.note("尚未授权文件夹");
         for(UriPermission p:permissions){
             String key=p.getUri().toString();
-            s.row(roots.getOrDefault(key,"已授权目录")+"  ·  撤销授权",()->removeFolder(key));
+            s.row(roots.getOrDefault(key,"已授权目录")+"  ·  撤销授权",()->{parent.dismiss();removeFolder(key);});
             s.note(Uri.decode(p.getUri().getLastPathSegment()));
         }
-        s.row("添加或重新授权目录",this::pick);s.show();
+        s.row("添加或重新授权目录",()->{parent.dismiss();pick();});s.show();
     }
-    private void clearLocal(int type){
+    private void clearLocal(Sheet parent,int type){
         String[] names={"清除全部搜索记录","重置所有课程的进度和次数","清除全部本地数据"};
         Sheet s=new Sheet(this,names[type]);
         s.note(type==2?"清除所有目录授权、索引、学习记录、标签和设置。视频文件会保留，此操作无法撤销。":
                 type==1?"包含已移出课程的记录。标签与视频文件保留。":"清空所有课程保存的搜索条件。");
         s.confirm("确认清除",true,()->{
             if(!busy.isEmpty()){toast("请等待扫描完成");return;}
+            parent.dismiss();
             if(type>0 && service!=null)service.stopPlayback();
             SharedPreferences.Editor e=prefs.edit();
             if(type==2){
@@ -446,7 +480,7 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 roots=db.roots();
-                if(enter)open(key,false);
+                if(enter){closeSettings();open(key,false);}
                 else if(root.equals(key))load();
                 else if(root.isEmpty())showCards();
             });
@@ -792,12 +826,14 @@ public final class MainActivity extends Activity {
     public void onConfigurationChanged(Configuration newConfig){super.onConfigurationChanged(newConfig);sizePanel();}
     private int systemBars(){return night?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;}
     private void applySystemTheme(){
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
         getWindow().getDecorView().setSystemUiVisibility(systemBars());
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
     }
     void full(boolean on){
         if(!on)panel.restoreBrightness();
         full=on;
+        panel.layoutControls();
         int visibility=on?View.GONE:View.VISIBLE;
         top.setVisibility(visibility);
         tab.setVisibility(root.isEmpty()?View.GONE:visibility);
@@ -811,7 +847,8 @@ public final class MainActivity extends Activity {
         setRequestedOrientation(on?ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
     }
     public void onBackPressed(){
-        if(full)full(false);
+        if(settingsPage!=null)closeSettings();
+        else if(full)full(false);
         else if(searching)exitSearch();
         else if(!root.isEmpty())library();
         else super.onBackPressed();
@@ -899,15 +936,18 @@ public final class MainActivity extends Activity {
                 TextView end=button(MainActivity.this,"",()->editTags(n));
                 end.setContentDescription("编辑标签 "+n.name);end.setFocusable(false);
                 end.setTooltipText("编辑标签");end.setMinHeight(dp(MainActivity.this,44));
-                if(selected){
-                    end.setText(service.ended?"已播完":service.wantsPlay?"播放中":"已暂停");
+                if(selected && !service.ended){
+                    end.setText(service.wantsPlay?"播放中":"已暂停");
                     end.setTextSize(11);pad(end,7,4);shape(end,BG,8);
                     end.setBackground(new android.graphics.drawable.InsetDrawable(end.getBackground(),
                             0,dp(MainActivity.this,10),0,dp(MainActivity.this,10)));
+                }else if(w!=null && w.done){
+                    end.setCompoundDrawables(colorDot(MainActivity.this,PRIMARY,true,24),null,null,null);
+                    pad(end,10,0);
+                    if(Build.VERSION.SDK_INT>=30)end.setStateDescription("已看完");
                 }else{
-                    int res=w!=null && w.done?R.drawable.ic_check_ring:R.drawable.ic_tag;
-                    end.setCompoundDrawables(glyph(MainActivity.this,res,MUTED,17),null,null,null);
-                    pad(end,12,0);end.setAlpha(w!=null && w.done?1f:.68f);
+                    end.setCompoundDrawables(glyph(MainActivity.this,R.drawable.ic_tag,MUTED,17),null,null,null);
+                    pad(end,12,0);end.setAlpha(.68f);
                 }
                 line.addView(end);
             }
