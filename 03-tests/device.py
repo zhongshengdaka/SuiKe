@@ -65,7 +65,8 @@ def check_watch():
     time.sleep(1)
     print(labels())
 def check_reset():
-    click("重置")
+    click("更多")
+    click("重置本课记录")
     click("播放进度")
     click("确认重置")
     rows=labels()

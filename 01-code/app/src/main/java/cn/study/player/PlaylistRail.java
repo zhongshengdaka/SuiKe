@@ -36,7 +36,7 @@ final class PlaylistRail extends View implements AbsListView.OnScrollListener {
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setColor(0x21346261);paint.setStrokeWidth(dp(getContext(),3));
         canvas.drawLine(x,inset,x,getHeight()-inset,paint);
-        paint.setStrokeWidth(dp(getContext(),dragging?10:5));paint.setColor(dragging?TEAL:0xff71aa9f);
+        paint.setStrokeWidth(dp(getContext(),dragging?10:5));paint.setColor(dragging?ACCENT:0xff86b8e1);
         canvas.drawLine(x,y-inset*.65f,x,y+inset*.65f,paint);
     }
     public boolean onTouchEvent(MotionEvent e){

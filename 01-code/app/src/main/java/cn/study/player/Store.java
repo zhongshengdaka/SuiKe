@@ -109,6 +109,15 @@ final class Store extends SQLiteOpenHelper {
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
     }
+    void clear(boolean all){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            db.delete("watch",null,null);
+            if(all)for(String table:new String[]{"tags","files","roots"})db.delete(table,null,null);
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
     void forget(String root){
         // Removing an index leaves its history intact if the user later adds the same tree.
         SQLiteDatabase db=getWritableDatabase();

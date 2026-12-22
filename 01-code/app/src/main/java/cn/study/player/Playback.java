@@ -46,7 +46,7 @@ public final class Playback extends Service {
     int position(){return ready?player.getCurrentPosition():watch==null?0:(int)watch.start();}
     int duration(){return ready?player.getDuration():0;}
     boolean playing(){return ready && player.isPlaying();}
-    float effectiveSpeed(){return boosting?2f:speed;}
+    float effectiveSpeed(){return boosting?prefs.getFloat("holdSpeed",2f):speed;}
     boolean boosting(){return boosting;}
     void holdSpeed(boolean down){
         if(down==boosting || player==null || !ready || ended)return;
@@ -131,6 +131,11 @@ public final class Playback extends Service {
         holder=surface;
         if(player!=null)player.setDisplay(surface);
         if(exact>0)player.seekTo(exact,MediaPlayer.SEEK_CLOSEST);
+    }
+    boolean isQueue(List<Node> items){
+        if(queue.size()!=items.size())return false;
+        for(int i=0;i<items.size();i++)if(!queue.get(i).id.equals(items.get(i).id))return false;
+        return true;
     }
     void replaceQueue(String key,List<Node> items){
         if(!root.equals(key) || current()==null)return;

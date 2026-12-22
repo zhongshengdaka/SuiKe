@@ -1,7 +1,8 @@
 """On the dedicated emulator, add the generated long list to Lessons, refresh and run this check."""
 from device import shell,time,labels,click
 
-click("刷新")
+click("更多")
+click("刷新本课")
 time.sleep(1)
 assert any("43 集" in text for text in labels()), "Fixture must contain the 40 additional clips"
 shell("input swipe 698 895 698 1395 900")

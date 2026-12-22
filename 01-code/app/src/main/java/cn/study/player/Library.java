@@ -70,16 +70,36 @@ final class Library {
     static String normalizeQuery(String raw){
         return raw.replaceAll("[\\s\\p{Z}]+"," ").trim();
     }
+    static String[] keywords(String query){
+        return normalizeQuery(query).toLowerCase(Locale.ROOT).split(" ");
+    }
+    static boolean matchesAll(String path,String[] terms){
+        String text=path.toLowerCase(Locale.ROOT);
+        for(String term:terms)if(!text.contains(term))return false;
+        return true;
+    }
     static List<Node> search(List<Node> items,String query){
-        String[] terms=normalizeQuery(query).toLowerCase(Locale.ROOT).split(" ");
+        String[] terms=keywords(query);
         List<Node> matches=new ArrayList<>();
-        outer:for(Node n:items){
-            if(n.folder)continue;
-            String path=n.path.toLowerCase(Locale.ROOT);
-            for(String term:terms)if(!path.contains(term))continue outer;
-            matches.add(n);
-        }
+        for(Node n:items)if(!n.folder && matchesAll(n.path,terms))matches.add(n);
         return matches;
+    }
+    static final class Course {
+        int total,done,part;
+        long latest;
+        String recent="";
+        Course(List<Node> tree,Map<String,Watch> history){
+            for(Node n:tree){
+                if(n.folder)continue;
+                total++;
+                Watch w=history.get(n.id);
+                if(w==null || w.last==0)continue;
+                if(w.done)done++;else part++;
+                if(w.last>latest){latest=w.last;recent=n.name;}
+            }
+        }
+        int percent(){return total==0?0:(int)(100L*done/total);}
+        int remaining(){return total-done-part;}
     }
     static boolean centerTap(float x,int width){
         return x>=width/3f && x<width*2f/3f;

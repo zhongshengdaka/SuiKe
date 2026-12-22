@@ -1,8 +1,8 @@
 package cn.study.player;
 
-import android.app.AlertDialog;
+
 import android.animation.ValueAnimator;
-import android.content.DialogInterface;
+
 import android.graphics.*;
 import android.provider.Settings;
 import android.text.InputType;
@@ -45,22 +45,22 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         shape(guide,0x74091519,30);pad(guide,13,13);
         addView(guide,new LayoutParams(dp(a,58),dp(a,58),Gravity.TOP|Gravity.CENTER_HORIZONTAL));
         feedback=label(a,"",14,WHITE,true);
-        pad(feedback,14,7);shape(feedback,0xb819302f,18);
+        pad(feedback,14,7);shape(feedback,0xcc172a40,18);
         LayoutParams hint=new LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         hint.topMargin=dp(a,12);addView(feedback,hint);
         level=label(a,"",18,WHITE,true);
-        pad(level,22,14);shape(level,0xe0103e3c,18);level.setVisibility(GONE);
+        pad(level,22,14);shape(level,0xe015344f,18);level.setVisibility(GONE);
         addView(level,new LayoutParams(-2,-2,Gravity.CENTER));
         tools=box(a,true);
         tools.setClickable(true);
-        tools.setBackgroundColor(0xb00a1519);
+        tools.setBackgroundColor(0xe0121c2b);
         pad(tools,6,1);
         addView(tools,new LayoutParams(-1,-2,Gravity.BOTTOM));
         title=label(a,"",14,WHITE,true);single(title);pad(title,12,4);tools.addView(title);
         LinearLayout line=box(a,false);
         time=label(a,"",12,WHITE,false);pad(time,6,0);
         bubble=label(a,"",15,DEEP,true);
-        pad(bubble,12,6);shape(bubble,0xffadf3d2,12);bubble.setVisibility(INVISIBLE);
+        pad(bubble,12,6);shape(bubble,0xffc4e6ff,12);bubble.setVisibility(INVISIBLE);
         addView(bubble,new LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
         bar=new Timeline(a);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -135,9 +135,9 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
             float x=thumbX(),y=getHeight()/2f;
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeWidth(dp(owner,3)+emphasis*dp(owner,2));
-            paint.setColor(0xff617071);canvas.drawLine(inset,y,getWidth()-inset,y,paint);
-            paint.setColor(0xff76e3bc);canvas.drawLine(inset,y,x,y,paint);
-            paint.setColor(0x4476e3bc);canvas.drawCircle(x,y,dp(owner,6)+dp(owner,11)*emphasis,paint);
+            paint.setColor(0xff52667c);canvas.drawLine(inset,y,getWidth()-inset,y,paint);
+            paint.setColor(SKY);canvas.drawLine(inset,y,x,y,paint);
+            paint.setColor(0x4472c5ff);canvas.drawCircle(x,y,dp(owner,6)+dp(owner,11)*emphasis,paint);
             paint.setColor(WHITE);canvas.drawCircle(x,y,dp(owner,5)+dp(owner,5)*emphasis,paint);
         }
         private void animateThumb(float target){
@@ -195,7 +195,7 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
     @Override public boolean onTouchEvent(MotionEvent event){
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN)sideTap=!Library.centerTap(event.getX(),getWidth());
-        if(action==MotionEvent.ACTION_DOWN && owner.full && owner.service!=null){
+        if(action==MotionEvent.ACTION_DOWN && owner.full && owner.service!=null && owner.gestures()){
             slide=new Library.Slide(event.getX(),event.getY(),getWidth(),brightness(),owner.service.volume);
         }
         if(action==MotionEvent.ACTION_MOVE && slide!=null && owner.full && owner.service!=null){
@@ -256,13 +256,13 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         Playback s=owner.service;
         String title=s.sleepRemaining()>0?"剩余 "+clock(s.sleepRemaining()+999):"定时关闭";
         int[] minutes={15,30,45,60};
-        AlertDialog.Builder dialog=new AlertDialog.Builder(owner).setTitle(title)
-                .setItems(new String[]{"15 分钟","30 分钟","45 分钟","60 分钟","自定义时间"},(d,i)->{
-                    if(i==minutes.length)customSleep(s);
-                    else s.setSleep(minutes[i]*60000L);
-                });
-        if(s.sleepRemaining()>0)dialog.setNeutralButton("取消定时",(d,i)->s.setSleep(0));
-        dialog.setNegativeButton("返回",null).show();
+        Sheet dialog=new Sheet(owner,title);
+        dialog.grid(new String[]{"15 分钟","30 分钟","45 分钟","60 分钟","自定义时间"},2,-1,i->{
+            if(i==minutes.length)customSleep(s);
+            else s.setSleep(minutes[i]*60000L);
+        });
+        if(s.sleepRemaining()>0)dialog.row("取消定时",()->s.setSleep(0)).setTextColor(DANGER);
+        dialog.show();
     }
     private EditText number(String desc){
         EditText field=new EditText(owner);
@@ -276,15 +276,16 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         EditText minutes=number("分钟数"),seconds=number("秒数");
         weight(row,minutes);row.addView(label(owner,"分",15,INK,false));
         weight(row,seconds);row.addView(label(owner,"秒",15,INK,false));
-        AlertDialog dialog=new AlertDialog.Builder(owner).setTitle("自定义时间")
-                .setMessage("到时保存进度并停止播放，可设置 1 秒至 24 小时。")
-                .setView(row).setPositiveButton("开始计时",null).setNegativeButton("取消",null).show();
-        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+        Sheet dialog=new Sheet(owner,"自定义时间");
+        dialog.note("到时保存进度并停止播放，可设置 1 秒至 24 小时。");
+        dialog.content.addView(row);
+        dialog.primary("开始计时",false,()->{
             long ms=sleepMillis(minutes.getText().toString(),seconds.getText().toString());
             if(ms==0){seconds.setError("秒数须为 0–59，总时长 1 秒至 24 小时");return;}
             if(s.current()!=null)s.setSleep(ms);
             dialog.dismiss();
         });
+        dialog.show();
     }
     private TextView control(LinearLayout row,String text,Runnable act){
         TextView b=button(owner,text,()->{act.run();reveal();});
@@ -298,7 +299,11 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         float[] speeds={0.5f,0.75f,1,1.25f,1.5f,1.75f,2};
         String[] labels=new String[speeds.length];
         for(int i=0;i<speeds.length;i++)labels[i]=rate(speeds[i]);
-        new AlertDialog.Builder(owner).setTitle("播放倍速").setItems(labels,(d,i)->owner.service.speed(speeds[i])).show();
+        Sheet dialog=new Sheet(owner,"播放倍速");
+        int selected=-1;
+        for(int i=0;i<speeds.length;i++)if(owner.service.speed==speeds[i])selected=i;
+        dialog.grid(labels,3,selected,i->owner.service.speed(speeds[i]));
+        dialog.show();
     }
     public void surfaceCreated(SurfaceHolder h){if(owner.service!=null)owner.service.attach(h);}
     public void surfaceChanged(SurfaceHolder h,int format,int w,int h2){fit();}
@@ -325,7 +330,7 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         title.setText((s.index+1)+" / "+s.queue.size()+"   "+s.current().name);
         setContentDescription(s.wantsPlay?"点击画面中间暂停，长按加速":"点击画面中间播放，长按加速");
         updateGuide();
-        feedback.setText(s.boosting()?"长按加速  2×":"播放完毕 · 点击中间重播");
+        feedback.setText(s.boosting()?"长按加速  "+rate(s.effectiveSpeed()):"播放完毕 · 点击中间重播");
         feedback.setVisibility(s.boosting() || s.ended?VISIBLE:GONE);
         if(!s.wantsPlay)reveal();
         rate.setText(rate(s.effectiveSpeed()));
@@ -338,7 +343,7 @@ final class PlayerPanel extends FrameLayout implements SurfaceHolder.Callback {
         if(s==null)return;
         long left=s.sleepRemaining();
         timer.setText(left>0?clock(left+999):"定时");
-        timer.setTextColor(left>0?0xffa5ecce:WHITE);
+        timer.setTextColor(left>0?SKY:WHITE);
         timer.setTextSize(left>=3600000?11:14);
         if(dragging || !s.ready)return;
         int pos=s.position(),total=s.duration();
